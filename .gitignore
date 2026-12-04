@@ -1,0 +1,30 @@
+# Signing keys (cosign.pub is public and is committed)
+cosign.key
+*.key
+*.pem
+!keys/*.pem
+
+# Private key material and personal credentials must never be committed
+id_rsa*
+id_ed25519*
+id_ecdsa*
+authorized_keys
+.env
+.env.*
+
+# Local build artifacts (Justfile)
+_build*
+output
+output.env
+*_chunkah_*
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Editor and OS cruft
+.DS_Store
+*.swp
+*~
+.idea/
+.vscode/
