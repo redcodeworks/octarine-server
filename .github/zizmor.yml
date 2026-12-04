@@ -5,4 +5,5 @@ rules:
   self-repository:
     ignore:
       - build.yml
+      - test.yml
       - action.yml
