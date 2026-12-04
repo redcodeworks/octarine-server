@@ -18,7 +18,7 @@ run it.
 
 ## Highlights
 
-From the uCore HCI base, not added here: Cockpit, libvirt and QEMU, Podman, Tailscale and automatic update staging.
+From the uCore HCI base, not added here: Cockpit (the web console and its modules), libvirt and QEMU, Podman, Tailscale and automatic update staging.
 
 This image adds nothing on top of the base yet. It is the place where the server's own packages and configuration will go, built and
 signed by the same pipeline as the author's desktop image.

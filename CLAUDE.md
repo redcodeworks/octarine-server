@@ -97,6 +97,6 @@ the pipeline relies on (names agree, the key is public, the private key is ignor
 
 ## Not proven until the first real build
 
-Package names in `smoke.sh` (cockpit-ws, tailscale, libvirt-daemon-kvm, bootc, rpm-ostree) against the real base, `bootc container lint`
-on the result, whether chunkah (`--prune /sysroot/`, label removal) suits a CoreOS-derived base, `final-cleanup.sh` against the lint, the
-zizmor audit of the workflows, and the whole sign and move-tags path.
+The `smoke.sh` expectations were checked against what ucore installs (install-ucore-minimal.sh, install-ucore-hci.sh): the base has no cockpit-ws RPM (the web service is a Quadlet container, `cockpit-ws.container`, with `cockpit.service`); it installs the modules cockpit-system, cockpit-podman, cockpit-files, cockpit-networkmanager, cockpit-selinux and, in HCI, cockpit-machines. Passed on the first testing build (2026-12-04): the image build, `bootc container lint`, `final-cleanup.sh` and the chunkah rechunk.
+Still unproven: the whole smoke test on the real base (the first run failed only on the cockpit-ws expectation), the push to ghcr.io, and the
+sign and move-tags path with `SIGNING_SECRET`.
