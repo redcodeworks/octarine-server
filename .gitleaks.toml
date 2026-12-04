@@ -1,0 +1,18 @@
+title = "octarineServer gitleaks config"
+
+[extend]
+useDefault = true
+
+# The cosign private key file (cosign generate-key-pair writes it as cosign.key). The default rules catch the PEM block; this one
+# catches the file by name as well, so even an empty or partial copy is stopped.
+[[rules]]
+id = "cosign-private-key-file"
+description = "The cosign private key file"
+path = '''(^|/)cosign\.key$'''
+
+# Header of a cosign or sigstore encrypted private key, in case the body is split or truncated.
+[[rules]]
+id = "cosign-private-key-header"
+description = "A cosign or sigstore private key block"
+regex = '''-----BEGIN (ENCRYPTED )?(COSIGN|SIGSTORE) PRIVATE KEY-----'''
+keywords = ["private key"]

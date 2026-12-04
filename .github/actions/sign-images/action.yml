@@ -1,0 +1,70 @@
+name: Sign and verify the image
+description: >-
+  Signs every pushed digest of the image with the repository key, verifies that every immutable tag is signed, moves the moving tags to the
+  signed digest and verifies them. STEPS ONLY: the caller job carries `environment: signing`, logs in to ghcr.io and checks out the
+  repository (cosign.pub, and this action, come from the checkout); the private key arrives as an input and goes to cosign through the
+  environment (env://), never into a shell string and never printed.
+inputs:
+  image:
+    description: "Image name without tag, ghcr.io/<owner>/<name>"
+    required: true
+  digests:
+    description: "Space separated digests that were pushed"
+    required: true
+  tags:
+    description: "Space separated immutable tags that must verify as signed"
+    required: true
+  moving-tags:
+    description: "Space separated moving tags to move to the digest AFTER it is signed and verified, then verify"
+    required: true
+  private-key:
+    description: "The cosign private key (the SIGNING_SECRET of the caller's environment)"
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Set up cosign
+      uses: ./.github/actions/setup-tool
+      with:
+        tool: cosign
+
+    - name: Sign every pushed digest
+      shell: bash
+      env:
+        COSIGN_EXPERIMENTAL: "false"
+        COSIGN_PRIVATE_KEY: ${{ inputs.private-key }}
+        IMAGE: ${{ inputs.image }}
+        DIGESTS: ${{ inputs.digests }}
+      run: |
+        set -euo pipefail
+        [[ -n "${DIGESTS// /}" ]] || { echo "::error::No pushed digests to sign"; exit 1; }
+        [[ -n "${COSIGN_PRIVATE_KEY}" ]] || { echo "::error::The signing key is empty: the caller job needs environment: signing and must pass secrets.SIGNING_SECRET"; exit 1; }
+        for digest in ${DIGESTS}; do
+          cosign sign -y --new-bundle-format=false --use-signing-config=false --key env://COSIGN_PRIVATE_KEY "${IMAGE}@${digest}"
+        done
+
+    - name: Verify every pushed tag is signed
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        TAGS: ${{ inputs.tags }}
+      run: |
+        set -euo pipefail
+        for tag in ${TAGS}; do
+          .github/scripts/retry.sh cosign verify --key cosign.pub "${IMAGE}:${tag}" > /dev/null
+          echo "signed: ${tag}"
+        done
+
+    - name: Move the moving tags to the signed digest
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        DIGESTS: ${{ inputs.digests }}
+        MOVING_TAGS: ${{ inputs.moving-tags }}
+      run: |
+        set -euo pipefail
+        .github/scripts/move-tags.sh "${IMAGE}" "${DIGESTS}" ${MOVING_TAGS}
+        for tag in ${MOVING_TAGS}; do
+          .github/scripts/retry.sh cosign verify --key cosign.pub "${IMAGE}:${tag}" > /dev/null
+          echo "signed: ${tag}"
+        done

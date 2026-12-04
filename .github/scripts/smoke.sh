@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Smoke test of the built image, run INSIDE the freshly built image (build.yml mounts this file and runs it with bash).
+# Environment: IMAGE_NAME (as the build knows it), IMAGE_ORG, IMAGE_VERSION.
+# `check "<description>" "<command>"`: the command runs under eval, so quote it as ONE string. Every failure is listed, exit 1 at the end.
+fail=0
+check() { if (eval "$2") >/dev/null 2>&1; then echo "PASS $1"; else
+	echo "FAIL $1"
+	fail=1
+fi; }
+
+echo "== os-release"
+cat /etc/os-release
+echo "== checks"
+
+check "IMAGE_ID is octarine-server" ". /usr/lib/os-release && [[ \$IMAGE_ID == octarine-server ]]"
+check "IMAGE_VERSION is the version of this build" ". /usr/lib/os-release && [[ \$IMAGE_VERSION == $IMAGE_VERSION ]]"
+check "PRETTY_NAME shows the name and the version" ". /usr/lib/os-release && [[ \$PRETTY_NAME == \"octarineServer ($IMAGE_VERSION)\" ]]"
+check "the signature policy has a sigstore rule for this image" "jq -e '.transports.docker[\"ghcr.io/$IMAGE_ORG/$IMAGE_NAME\"] | any(.type == \"sigstoreSigned\")' /etc/containers/policy.json"
+check "the signature policy keeps uCore's rule for ublue-os" "jq -e '.transports.docker[\"ghcr.io/ublue-os\"] | any(.type == \"sigstoreSigned\")' /etc/containers/policy.json"
+check "the policy key file is installed" "test -s /etc/pki/containers/$IMAGE_ORG-$IMAGE_NAME.pub"
+check "the registry config allows sigstore attachments for the owner" "grep -q 'use-sigstore-attachments: true' /etc/containers/registries.d/$IMAGE_ORG-$IMAGE_NAME.yaml"
+# what the uCore HCI base ships and a server built on it relies on
+for p in podman cockpit-ws tailscale libvirt-daemon-kvm bootc rpm-ostree; do
+	check "package $p (from the base)" "rpm -q $p"
+done
+check "an image build leaves /boot empty" "test -z \"\$(ls -A /boot)\""
+check "the update staging of the base is on" "grep -q '^AutomaticUpdatePolicy=stage' /etc/rpm-ostreed.conf"
+
+exit "${fail}"
