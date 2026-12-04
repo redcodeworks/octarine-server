@@ -1,0 +1,9 @@
+# Narrow ignores for zizmor (https://docs.zizmor.sh/configuration/), one per finding that cannot or should not be fixed, each with its reason.
+rules:
+  # `uses: ./.github/actions/setup-tool`: zizmor suggests the `$/...` self-repository syntax. The local path resolves to the SAME commit
+  # as the workflow, which is the property that matters here (severity: help).
+  self-repository:
+    ignore:
+      - build.yml
+      - test.yml
+      - action.yml

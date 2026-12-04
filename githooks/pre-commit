@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Stop a private key or a secret from being committed: refuses a staged key file by name (cosign.key above all), then scans the staged changes
+# with gitleaks. Enable it in a clone with: just install-hooks    (a missing gitleaks is reported and skipped, never a failure)
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+blocked=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '(^|/)(cosign\.key|id_rsa.*|id_ed25519.*|id_ecdsa.*|[^/]*\.key|[^/]*\.p12|[^/]*\.pfx)$' || true)
+if [[ -n "${blocked}" ]]; then
+	echo "pre-commit: refusing to commit key material:" >&2
+	echo "${blocked}" >&2
+	exit 1
+fi
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+	echo "pre-commit: gitleaks is not installed, so no secret scan ran (brew install gitleaks)" >&2
+	exit 0
+fi
+gitleaks git --config .gitleaks.toml --staged --redact --no-banner . || {
+	echo "pre-commit: gitleaks found possible secrets, so the commit was blocked" >&2
+	exit 1
+}

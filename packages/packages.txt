@@ -1,0 +1,5 @@
+# Extra RPM packages for the server, one name per line (blank lines and `#` comments are ignored).
+# They come from the repositories the base image already enables and are installed in one dnf transaction by
+# build_files/04-packages.sh; a name that does not exist fails the build. The list is empty on purpose: the uCore HCI base
+# already ships Cockpit, libvirt/QEMU, Podman and Tailscale. To add a server role, add its packages here (and its
+# configuration under system_files/) in one small pull request.

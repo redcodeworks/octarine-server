@@ -1,0 +1,283 @@
+---
+name: Build container image
+# testing and main build and publish: `testing` publishes the `testing` tag, main publishes `latest`. The daily run (default branch, so main)
+# refreshes latest, and skips when nothing changed (see the skip check). The image is signed in the `sign` job (environment `signing`).
+on:
+  schedule:
+    - cron: '0 11 * * *'  # 11:00 UTC every day
+  push:
+    branches:
+      - main
+      - testing
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SCHEDULED_REBUILD_MAX_AGE_DAYS: '7'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # a newer push to testing replaces an older pending run; main and scheduled runs are never cancelled
+  cancel-in-progress: ${{ github.ref == 'refs/heads/testing' }}
+
+jobs:
+  plan:
+    name: Plan build
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    outputs:
+      build: ${{ steps.final.outputs.build }}
+      image: ${{ steps.names.outputs.image }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Image name
+        id: names
+        run: |
+          IMAGE_NAME=$(sed -n 's/^IMAGE_NAME=//p' config/image.env | head -n1 | tr -d '"')
+          [[ -n "${IMAGE_NAME}" ]] || { echo "::error::IMAGE_NAME not found in config/image.env"; exit 1; }
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER}"
+          echo "image=${registry,,}/${IMAGE_NAME,,}" >> "${GITHUB_OUTPUT}"
+
+      - name: Set up cosign (scheduled skip check)
+        if: github.event_name == 'schedule'
+        uses: ./.github/actions/setup-tool
+        with:
+          tool: cosign
+
+      # Only the scheduled run may skip. It compares what the published `latest` was built from with what is there today: the digest of the
+      # base image, the commit, the age (a week at most) and its signature. Every doubt means build.
+      - name: Scheduled run, skip when nothing changed
+        id: sched
+        if: github.event_name == 'schedule'
+        env:
+          IMAGE: ${{ steps.names.outputs.image }}
+          VAR_BASE_IMAGE: ${{ vars.BASE_IMAGE }}
+          VAR_BASE_TAG: ${{ vars.BASE_TAG }}
+        run: |
+          set +e
+          from_env_file() { sed -n "s/^$1=//p" config/image.env | head -n1 | tr -d '"'; }
+          base="${VAR_BASE_IMAGE:-$(from_env_file BASE_IMAGE)}:${VAR_BASE_TAG:-$(from_env_file BASE_TAG)}"
+          label() { jq -r --arg k "$1" '.config.Labels[$k] // empty' <<<"${cfg}"; }
+          base_now=$(skopeo inspect --raw "docker://${base}" | sha256sum | sed 's/ .*//; s/^/sha256:/')
+          [[ "${base_now}" != "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" ]] || base_now=""
+          cfg=$(skopeo inspect --config "docker://${IMAGE}:latest" 2>/dev/null)
+          signed=false
+          digest=$(skopeo inspect --raw "docker://${IMAGE}:latest" 2>/dev/null | sha256sum | sed 's/ .*//')
+          if [[ -n "${cfg}" && -n "${digest}" ]] && cosign verify --key cosign.pub "${IMAGE}@sha256:${digest}" > /dev/null 2>&1; then
+            signed=true
+          fi
+          decision=$(EVENT="${GITHUB_EVENT_NAME}" REF="${GITHUB_REF}" HEAD_SHA="${GITHUB_SHA}" BASE_NOW="${base_now}" \
+            LATEST_BASE="$(label io.github.redcodeworks.octarine-server.base-index-digest)" \
+            REVISION="$(label org.opencontainers.image.revision)" LATEST_CREATED="$(label org.opencontainers.image.created)" \
+            MAX_AGE_DAYS="${SCHEDULED_REBUILD_MAX_AGE_DAYS}" SIGNED="${signed}" python3 -I .github/scripts/plan_skip.py)
+          echo "${decision}"
+          echo "${decision}" >> "${GITHUB_STEP_SUMMARY}"
+          if [[ "${decision}" == skipped:* ]]; then echo "skip=true" >> "${GITHUB_OUTPUT}"; fi
+
+      - name: Final decision
+        id: final
+        env:
+          SCHED_SKIP: ${{ steps.sched.outputs.skip }}
+        run: |
+          build=true
+          [[ "${SCHED_SKIP}" != true ]] || build=false
+          echo "build=${build}" >> "${GITHUB_OUTPUT}"
+          echo "build=${build}"
+
+  build_push:
+    name: Build image
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-26.04
+    outputs:
+      publish: ${{ steps.channel.outputs.publish }}
+      image: ${{ needs.plan.outputs.image }}
+      digests: ${{ steps.push-image.outputs.digests }}
+      immutable_tags: ${{ steps.tags.outputs.immutable }}
+      moving_tags: ${{ steps.tags.outputs.moving }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Choose channel
+        id: channel
+        run: |
+          publish=false
+          tag=testing
+          case "${GITHUB_REF}" in
+            refs/heads/main) publish=true; tag=latest ;;
+            refs/heads/testing) publish=true ;;
+          esac
+          echo "publish=${publish}" >> "${GITHUB_OUTPUT}"
+          echo "CHANNEL=${tag}" >> "${GITHUB_ENV}"
+          echo "Channel: tag=${tag} publish=${publish}"
+
+      - name: Check disk space
+        id: disk
+        run: |
+          free=$(df --output=avail -BG / | tail -n1 | tr -dc 0-9)
+          df -h /
+          echo "Free at the start: ${free} GiB"
+          echo "low=$([ "${free}" -lt 60 ] && echo true || echo false)" >> "${GITHUB_OUTPUT}"
+
+      - name: Maximize build space (fallback, only when the disk is low)
+        if: steps.disk.outputs.low == 'true'
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+
+      - name: Set up just
+        uses: ./.github/actions/setup-tool
+        with:
+          tool: just
+
+      - name: Set up cosign
+        uses: ./.github/actions/setup-tool
+        with:
+          tool: cosign
+
+      # A repository variable BASE_IMAGE or BASE_TAG overrides config/image.env; an unset variable must not become an empty environment
+      # variable (that would win over the file), so they are exported only when they have a value.
+      - name: Base image from the repository variables
+        env:
+          VAR_BASE_IMAGE: ${{ vars.BASE_IMAGE }}
+          VAR_BASE_TAG: ${{ vars.BASE_TAG }}
+        run: |
+          [[ -z "${VAR_BASE_IMAGE}" ]] || echo "BASE_IMAGE=${VAR_BASE_IMAGE}" >> "${GITHUB_ENV}"
+          [[ -z "${VAR_BASE_TAG}" ]] || echo "BASE_TAG=${VAR_BASE_TAG}" >> "${GITHUB_ENV}"
+
+      - name: Image name
+        id: names
+        env:
+          IMAGE: ${{ needs.plan.outputs.image }}
+        run: |
+          echo "IMAGE_NAME=${IMAGE##*/}" >> "${GITHUB_ENV}"
+          echo "IMAGE_REF=${IMAGE}" >> "${GITHUB_ENV}"
+
+      # The base is resolved to a digest ONCE and its signature is verified (fail closed); the build is FROM that digest.
+      - name: Resolve and verify the base image
+        run: .github/scripts/base-pin.sh
+
+      - name: Pull the base image by digest
+        run: |
+          set -euo pipefail
+          image=$(sed -n 's/^BASE_IMAGE=//p' config/image.env | head -n1 | tr -d '"')
+          image=${BASE_IMAGE:-${image}}
+          .github/scripts/retry.sh podman pull "${image}@${BASE_PIN}" > /dev/null
+          echo "BASE_REF=${image}@${BASE_PIN}" >> "${GITHUB_ENV}"
+          podman image inspect "${image}@${BASE_PIN}" --format 'Base image {{.Id}} created {{.Created}}'
+
+      - name: Build Image
+        run: just build "${IMAGE_NAME}" "${CHANNEL}"
+
+      - name: Check image size
+        env:
+          MAX_IMAGE_GIB: 15
+        run: |
+          size=$(podman image inspect "${IMAGE_NAME}:${CHANNEL}" --format '{{.Size}}')
+          echo "Image size: $((size / 1024 / 1024)) MiB (limit $((MAX_IMAGE_GIB * 1024)) MiB)"
+          if (( size > MAX_IMAGE_GIB * 1024 * 1024 * 1024 )); then
+            echo "::error::The image is larger than ${MAX_IMAGE_GIB} GiB; check what was added"
+            exit 1
+          fi
+
+      - name: Smoke test image
+        run: |
+          version=$(.github/scripts/image-version.sh)
+          podman run --rm -v "${PWD}/.github/scripts/smoke.sh:/smoke.sh:ro" \
+            -e IMAGE_NAME="${IMAGE_NAME}" -e IMAGE_ORG="${GITHUB_REPOSITORY_OWNER,,}" -e IMAGE_VERSION="${version}" \
+            "${IMAGE_NAME}:${CHANNEL}" bash /smoke.sh
+
+      - name: Rechunk with chunkah
+        run: |
+          export CHUNKAH_EPOCH_BASE="${BASE_REF}"
+          just rechunk "${IMAGE_NAME}" "${CHANNEL}"
+
+      - name: Generate build tags
+        id: tags
+        run: |
+          .github/scripts/build-tags.sh "${CHANNEL}" | tee -a "${GITHUB_OUTPUT}"
+
+      - name: Login to GitHub Container Registry
+        if: steps.channel.outputs.publish == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Only the immutable tags are pushed here; the moving ones (testing or latest) move in the sign job, after the digest is signed.
+      - name: Push To GHCR
+        if: steps.channel.outputs.publish == 'true'
+        id: push-image
+        env:
+          IMMUTABLE_TAGS: ${{ steps.tags.outputs.immutable }}
+        run: .github/scripts/push-tags.sh "${IMAGE_NAME}:${CHANNEL}" "${IMAGE_REF}" ${IMMUTABLE_TAGS}
+
+  sign:
+    name: Sign and verify images
+    needs: build_push
+    if: needs.build_push.result == 'success' && needs.build_push.outputs.publish == 'true'
+    runs-on: ubuntu-26.04
+    environment: signing
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Sign, verify and move the moving tags
+        uses: ./.github/actions/sign-images
+        with:
+          image: ${{ needs.build_push.outputs.image }}
+          digests: ${{ needs.build_push.outputs.digests }}
+          tags: ${{ needs.build_push.outputs.immutable_tags }}
+          moving-tags: ${{ needs.build_push.outputs.moving_tags }}
+          private-key: ${{ secrets.SIGNING_SECRET }}
+
+  # The one check that says whether this run did what it should. The promotion pull request into main requires it (the testing tip must have
+  # built, pushed and signed), so keep the name `Build and push image`.
+  result:
+    name: Build and push image
+    needs: [plan, build_push, sign]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Check the build result
+        env:
+          PLAN: ${{ needs.plan.result }}
+          BUILD_WANTED: ${{ needs.plan.outputs.build }}
+          PUBLISH: ${{ needs.build_push.outputs.publish }}
+          BUILD: ${{ needs.build_push.result }}
+          SIGN: ${{ needs.sign.result }}
+        run: |
+          echo "plan=${PLAN} build_wanted=${BUILD_WANTED} build=${BUILD} publish=${PUBLISH} sign=${SIGN}"
+          [[ "${PLAN}" == success ]] || { echo "::error::The plan failed"; exit 1; }
+          if [[ "${BUILD_WANTED}" == true ]]; then
+            [[ "${BUILD}" == success ]] || { echo "::error::The build failed"; exit 1; }
+            if [[ "${PUBLISH}" == true ]]; then
+              [[ "${SIGN}" == success ]] || { echo "::error::Signing the image failed"; exit 1; }
+            fi
+          else
+            echo "skipped: the scheduled run found nothing to rebuild"
+          fi
