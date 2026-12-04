@@ -1,0 +1,18 @@
+# Keeps secrets and bulky local artifacts out of the container build context.
+# The Containerfile copies only build_files, packages, system_files and cosign.pub.
+.git
+.github
+.claude
+.idea
+.vscode
+output
+_build*
+cosign.key
+**/*.key
+**/*.pem
+**/.env
+**/.env.*
+**/id_rsa*
+**/id_ed25519*
+**/id_ecdsa*
+**/authorized_keys

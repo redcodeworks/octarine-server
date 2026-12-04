@@ -1,0 +1,102 @@
+# CLAUDE.md
+
+Project guidance for Claude Code. This file is the project's memory: keep durable rules and decisions here, not in the global
+`~/.claude` memory. It is public, so never put secrets, hostnames or personal data in it.
+
+## What this is
+
+A personal, publicly shared bootc image for a home server: `ghcr.io/redcodeworks/octarine-server`, built on Universal Blue's uCore HCI
+(`ghcr.io/ublue-os/ucore-hci`, Fedora CoreOS; the tag is `stable`, `testing` also exists; Fedora 45 at the start). It started from the
+author's desktop image octarine-os (the pipeline model, the signing, the build-script layout) with everything desktop, variants and
+octarine-bins left out; those arrive only on a real need, as small pull requests. The server roles (which services run on the box) are
+not decided yet: do not invent services. `README.md` is the user-facing description.
+
+## README policy
+
+The README is user-facing, for people who just need the concise what, why and basic how to use it. It carries no technical implementation
+details (those go here). Sections: Build status, Requirements, Highlights, Install, Contributing, License, Credits, About this repo (the
+disclaimer, last; its `### Fork it` heading is linked from `AGENTS.md`). American English throughout. Checked by hand; no test reads the README.
+
+## Branches and flow (GitLab Flow, like octarine-os)
+
+- Work happens on a feature branch (`feat/`, `fix/`), pushed at once; one pull request per item into `testing`. Required checks on a PR into
+  `testing`: `test`, `secrets`. A merge into `testing` builds and publishes `:testing`.
+- ONE promotion pull request from `testing` into `main` stays open (amended, never a second one). Required checks on it: `test`, `secrets`,
+  `Build and push image` (the result of the build of the testing tip) and `require-testing-branch`. The owner merges it; the push to `main`
+  builds again and publishes `:latest` (see "Differences from octarine-os").
+- Agents commit by explicit paths (never `git add -A`), no Co-Authored-By trailer, and never merge into `main`. `main` is only for the initial
+  commit and promotions.
+
+## Layout
+
+- `Containerfile`: `FROM ${BASE_IMAGE}:${BASE_TAG}[@BASE_PIN]` and one build step, `build_files/build.sh`, then `bootc container lint` (not
+  fatal-warnings yet; tighten once the first build is known green). The ARGs sit before the first FROM and have no defaults: `just build`
+  and CI pass them from `config/image.env`.
+- `config/image.env`: image name, base image and tag defaults, label values. The repository variables `BASE_IMAGE` and `BASE_TAG` override the
+  two base values in CI (changing a variable starts no build: dispatch the build by hand). `config/chunkah.env`: the chunkah pin (digest;
+  `chunkah-ref.sh` verifies its keyless cosign signature before use).
+- `build_files/`: `build.sh` is the orchestrator (Bluefin shape: numbered scripts, one concern each, log groups, an error trap).
+  `00-image-info` logs the base, `01-signature-policy` adds our sigstore rule to `/etc/containers/policy.json` (uCore's own rules stay; we use
+  `jq`, which uCore's own cleanup also relies on) and installs the key and the registries.d file, `02-system-files` guards against secrets
+  and copies `system_files/`, `04-packages` installs `packages/packages.txt` (one dnf transaction, empty today), `21-image-identity` writes
+  `IMAGE_ID=octarine-server`, `IMAGE_VERSION` and `PRETTY_NAME="octarineServer (<version>)"` (the boot menu title), `final-cleanup` empties
+  `/boot`, `/run`, `/tmp` and `/var` (except the build cache) like uCore's `cleanup.sh`. There is no initramfs step (nothing here changes it;
+  add `19-initramfs.sh` if a package ever does) and no `/var` tmpfiles generator (add octarine-os's `final-cleanup.sh` logic when a package
+  ships files under `/var`).
+- `packages/packages.txt`, `system_files/`: the place for a server role. A role is one PR: its packages in the list, its configuration under
+  `system_files/` (a file that needs a mode, for example a sudoers.d file, gets a `chmod` in a build script: git keeps only the executable bit).
+- `Justfile`: `just build`, `just rechunk`, `just check` (Just format, `bash -n`, shellcheck, py_compile), `just test`, `just install-hooks`.
+- `.github/workflows/`: `test.yml` (jobs `test`, `secrets`, `zizmor` on every push except main), `build.yml` (jobs `plan`, `build_push`,
+  `sign`, `result` named `Build and push image`), `require-testing-branch.yml`. `.github/actions/`: `setup-tool` (pinned cosign or just, one
+  retry), `sign-images`. `.github/scripts/`: bash and one stdlib-only Python script (`plan_skip.py`), run with the runner's `python3 -I`.
+- `githooks/`: `pre-commit` refuses staged key files and scans staged changes with gitleaks, `pre-push` scans outgoing commits; both opt-in
+  with `just install-hooks`, a missing gitleaks is reported and skipped. CI also scans the full history (`secrets`).
+- `keys/ublue-os-cosign.pub`: uCore's public key (same key as ublue-os/main); `cosign.pub` is OUR public key.
+
+## Signing
+
+Images are signed with cosign (key pair, old signature format: `--new-bundle-format=false --use-signing-config=false`, so the signatures sit
+as `.sig` tags that `use-sigstore-attachments` reads). The private key is the secret `SIGNING_SECRET` of the GitHub environment `signing`; only
+the `sign` job of `build.yml` carries `environment: signing` and passes it to the `sign-images` action (steps only, key by environment
+variable, never printed). `cosign.key` must never be read, copied or committed: it is in `.gitignore` and `.containerignore`, the gitleaks
+config has a rule for the file and the key block, and `tests/repository.sh` checks it. The flow of a build: push the immutable tags
+(`testing-<sha>`, `latest-<date>-<sha>`, ...) with one manifest digest, sign the digest, verify the tags, THEN move the moving tags
+(`testing`, `latest`, per-day tags): an interrupted run leaves them on the previous signed image.
+
+## Versions and tags
+
+`IMAGE_VERSION` is `<YYYYMMDD>-<7 character sha>` (`image-version.sh`), channel-neutral, in `os-release` and the OCI version label. Tags:
+testing channel `testing-<sha>`, `testing-<date>-<sha>` (immutable), `testing`, `testing-<date>` (moving); main `latest-<sha>`,
+`latest-<date>-<sha>`, `<date>-<sha>` (immutable), `latest`, `latest-<date>`, `<date>` (moving). `build-tags.sh` is the one place.
+
+## Base image
+
+The base is resolved to a digest once per run and its cosign signature verified with uCore's key (`base-pin.sh`; fail closed: a base that is
+not signed by that key is never built on). uCore signs the manifest list itself, so the verified digest is the one in the `FROM`. The build
+logs the base os-release and sets `org.opencontainers.image.base.name` and our `...base-index-digest` label (the scheduled skip check compares
+it with the base of the day). A broken base fails the build plainly: no workaround patches, the next scheduled run picks up the upstream
+fix. Unpinned dnf and build drift are intended (the base is there for fresh packages).
+
+## Differences from octarine-os (what was dropped and why)
+
+- Variants (dx, gx, nvidia), octarine-bins pinning, the brew files image, ujust menus, desktop, theming, gaming, `keep-deployments`: not needed
+  on a server; add on a real need.
+- Promotion: octarine-os retags the tested testing digest as latest on a push to main. Here the push to main simply builds and publishes
+  again (about 15 minutes), which keeps the pipeline small; add the retag later if the extra build annoys.
+- `publish-latest.yml`, `rollback-latest.yml`, the failure-issue alert, the weekly pin bump and prune workflows: dropped. `latest` moves in the
+  same run, after signing; roll back with a dated tag (`sudo bootc switch ghcr.io/redcodeworks/octarine-server:latest-<date>-<sha>`).
+- Python CI scripts with uv, uv.lock and pytest: replaced by bash plus one stdlib-only script tested with `unittest`; no dependencies to lock.
+- Secure Boot check of the kernel: dropped, the kernel is the base's own; revisit if kernel modules are added.
+- Smoke test: `.github/scripts/smoke.sh` runs inside the built image (identity, signature policy, base packages, empty `/boot`).
+
+## What the tests may assert
+
+Behavior only: the scripts' outputs and effects (tags, version, policy edit, system_files guard, cleanup, the skip decision, retry) and facts
+the pipeline relies on (names agree, the key is public, the private key is ignored). No test reads workflow or README text. CI runs the same
+`just check` and `just test` as a local run (they are quick); the image build and the smoke test run only in `build.yml`.
+
+## Not proven until the first real build
+
+The `smoke.sh` expectations were checked against what ucore installs (install-ucore-minimal.sh, install-ucore-hci.sh): the base has no cockpit-ws RPM (the web service is a Quadlet container, `cockpit-ws.container`, with `cockpit.service`); it installs the modules cockpit-system, cockpit-podman, cockpit-files, cockpit-networkmanager, cockpit-selinux and, in HCI, cockpit-machines. Passed on the first testing build (2026-12-04): the image build, `bootc container lint`, `final-cleanup.sh` and the chunkah rechunk.
+Still unproven: the whole smoke test on the real base (the first run failed only on the cockpit-ws expectation), the push to ghcr.io, and the
+sign and move-tags path with `SIGNING_SECRET`.
