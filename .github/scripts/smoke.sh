@@ -19,10 +19,13 @@ check "the signature policy has a sigstore rule for this image" "jq -e '.transpo
 check "the signature policy keeps uCore's rule for ublue-os" "jq -e '.transports.docker[\"ghcr.io/ublue-os\"] | any(.type == \"sigstoreSigned\")' /etc/containers/policy.json"
 check "the policy key file is installed" "test -s /etc/pki/containers/$IMAGE_ORG-$IMAGE_NAME.pub"
 check "the registry config allows sigstore attachments for the owner" "grep -q 'use-sigstore-attachments: true' /etc/containers/registries.d/$IMAGE_ORG-$IMAGE_NAME.yaml"
-# what the uCore HCI base ships and a server built on it relies on
-for p in podman cockpit-ws tailscale libvirt-daemon-kvm bootc rpm-ostree; do
+# what the uCore HCI base ships and a server built on it relies on (read from ublue-os/ucore: install-ucore-minimal.sh and install-ucore-hci.sh).
+# The Cockpit web service is NOT a package there: it runs as a container from a Quadlet; only the modules are RPMs.
+for p in podman tailscale libvirt-daemon-kvm bootc rpm-ostree cockpit-system cockpit-podman cockpit-machines; do
 	check "package $p (from the base)" "rpm -q $p"
 done
+check "the Cockpit web service Quadlet of the base is there" "test -f /usr/share/containers/systemd/cockpit-ws.container"
+check "the Cockpit unit of the base is there" "test -f /usr/lib/systemd/system/cockpit.service"
 check "an image build leaves /boot empty" "test -z \"\$(ls -A /boot)\""
 check "the update staging of the base is on" "grep -q '^AutomaticUpdatePolicy=stage' /etc/rpm-ostreed.conf"
 
