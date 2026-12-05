@@ -115,6 +115,53 @@ address its ports bind to. Without the file, everything is local. Plain steps:
 Memory limits are optional: set `MEMORY_MAX_<SERVICE>` (for example `MEMORY_MAX_TRINO=6G`) in `stack.env`; the default is no limit. The
 heavy services have one: Kafka, Trino, the Spark master and worker, Superset and the three Airflow processes.
 
+## Security and TLS
+
+What the image ships: every service is off, every port is bound to `127.0.0.1` unless you set `BIND_ADDRESS`, no secret is shipped, and
+no certificate or TLS setting is configured. Between services the protocols are plain (PostgreSQL, Kafka, S3 over http). The rest of
+this section is advice, not configuration:
+
+- **Hosts of one lakehouse talk over Tailscale.** WireGuard already encrypts and authenticates host-to-host traffic, so there is no
+  per-service TLS. Set `BIND_ADDRESS` to the host's tailnet IP (`tailscale ip -4`) and keep the LAN closed. The base image installs
+  firewalld; its default zone and open services were not checked here, so look with `sudo firewall-cmd --list-all`.
+- **Limit who reaches what with Tailscale ACLs.** For example, only the Superset host may reach PostgreSQL on 5432 (tag the machines
+  in the admin console, then in the policy file):
+
+  ```
+  {
+    "tagOwners": {"tag:superset": ["autogroup:admin"], "tag:postgres": ["autogroup:admin"]},
+    "acls": [
+      {"action": "accept", "src": ["tag:superset"], "dst": ["tag:postgres:5432"]}
+    ]
+  }
+  ```
+
+- **Browser UIs (Superset, Airflow, Trino, pgAdmin) go behind Traefik with a certificate** from `sudo tailscale cert`, or from ACME
+  if the host is public. The image ships neither a certificate nor an ACME setting: you provide them in `/etc/traefik/dynamic`. An
+  example of one TLS router (not shipped; put the files in place with `tailscale cert --cert-file ... --key-file ... <name>.<tailnet>.ts.net`):
+
+  ```yaml
+  # /etc/traefik/dynamic/superset.yml  (example)
+  tls:
+    certificates:
+      - certFile: /etc/traefik/dynamic/certs/host.crt
+        keyFile: /etc/traefik/dynamic/certs/host.key
+  http:
+    routers:
+      superset:
+        rule: Host(`host.example.ts.net`)
+        entryPoints: [websecure]
+        service: superset
+        tls: {}
+    services:
+      superset:
+        loadBalancer:
+          servers:
+            - url: http://superset:8088
+  ```
+
+- **Revisit per-service TLS** (PostgreSQL `sslmode`, Kafka SSL, S3 over https) as soon as any host communicates outside the tailnet.
+
 ## Traefik and Gluetun
 
 Both ship off and bound to `BIND_ADDRESS`.
