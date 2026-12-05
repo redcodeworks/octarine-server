@@ -85,8 +85,16 @@ disclaimer, last; its `### Fork it` heading is linked from `AGENTS.md`). America
   start order in the docs/recipes. Long-running services use `Notify=healthy` (postgresql, seaweedfs, lakekeeper, trino) so "started" means
   healthy. Secrets: `postgresql-password`, `lakekeeper-db-password`, `lakekeeper-encryption-key`, `s3-access-key`, `s3-secret-key` (the pair
   inside `seaweedfs-s3-config` must be the same one). Dropped from the author's scripts: AWS/Azure backends, extra demo catalogs,
-  `update-warehouse-credentials` (rerun by hand if the S3 keys rotate). Tests: `tests/init-scripts.sh`. The tags of lakekeeper and trino are
-  pinned without digests (marked `DIGEST PENDING` in the units) until a verified digest is added.
+  `update-warehouse-credentials` (rerun by hand if the S3 keys rotate). Tests: `tests/init-scripts.sh`. Lakekeeper (`v0.13.1`) and Trino (`483`) are
+  pinned by tag and digest (manifest digests checked 2026-12-04). S3 buckets: `init-s3-bucket.sh` lists, then creates, with ONE `weed shell`
+  command per invocation (stdin, no terminal; only the last command decides the exit status; `s3.bucket.create` fails when the bucket
+  exists, so it is never run blindly; the list output is matched loosely because its format is not an interface). Buckets are created
+  without `-owner`, so they are admin-only: the identity in `seaweedfs-s3-config` (created by `ujust secrets`) has the `Admin` action
+  and is the one `s3-access-key`/`s3-secret-key` carry for every service (lakekeeper, trino, airflow, connect). SELinux: the init
+  units bind `/usr/libexec/octarine-server` and the Superset config from `/usr/share` read-only WITHOUT `:z`/`:Z` (no relabeling of `/usr`
+  or `/etc` paths; a read-only bind of `bin_t` files is readable from `container_t`). That was derived from policy (sesearch on a Fedora
+  desktop), NOT from a real start on Fedora CoreOS: after the first start run `sudo ausearch -m avc -ts recent`. Host data directories
+  under `/var/lib` do use `:z`.
 - Traefik and Gluetun Quadlets (Kevin, 2026-12-04): `traefik.container` and `gluetun.container` next to the datastore ones, same rules (OFF,
   no `[Install]`, pinned tag and digest, no `AutoUpdate=`, loopback `PublishPort`s, nothing secret shipped); units `traefik.service`,
   `gluetun.service`. Traefik: static flags in `Exec=` (entrypoints web/websecure, file provider on `/etc/traefik/dynamic`, ping), no
