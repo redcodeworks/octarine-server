@@ -44,13 +44,14 @@ in this order; the init units run once per start, are idempotent, and create rol
 | `airflow` | Workflow orchestration | 8085 | `postgresql-password`, `airflow-db-password`, `airflow-fernet-key`, `airflow-secret-key`, `airflow-jwt-secret`, `airflow-admin-password`, `s3-access-key`, `s3-secret-key` | `init-postgres-airflow`, `init-airflow`, `airflow-apiserver`, `airflow-scheduler`, `airflow-dag-processor` |
 | `connect` | Kafka Connect with Debezium and the Iceberg sink | 8083 | `s3-access-key`, `s3-secret-key` | `connect` |
 | `superset` | Dashboards | 8088 | `postgresql-password`, `superset-db-password`, `superset-secret-key`, `superset-admin-password`, `valkey-password` | `init-postgres-superset`, `init-superset`, `superset` |
+| `dbt` | dbt build against your project (batch job, see below) | none | none | `dbt` |
 | `spark` | Spark standalone (master, worker) | 7077, 8082, 8084 | none | `spark-master`, `spark-worker` |
 | `hadoop` | HDFS (namenode, datanode; no YARN) | 8020, 9870, 9864 | none | `hadoop-namenode`, `hadoop-datanode` |
 | `traefik` | Reverse proxy | 80, 443 | none | `traefik` |
 | `gluetun` | VPN client | none | none (settings file, see below) | `gluetun` |
 
 Groups: `datastore` (postgresql, valkey, seaweedfs, pgadmin), `kafka`, `lakehouse` (lakekeeper, trino, airflow, connect, superset),
-`spark-hadoop` and `proxy` (traefik, gluetun).
+`batch` (dbt), `spark-hadoop` and `proxy` (traefik, gluetun).
 
 ## Use the services
 
@@ -83,6 +84,13 @@ pgAdmin uses `admin@example.com` with `pgadmin-password`, Airflow and Superset u
 read a value with `sudo podman secret inspect --showsecret <name> --format '{{.SecretData}}'`. pgAdmin starts with no server defined:
 add host `pgsql`, port 5432, user `postgres` and the `postgresql-password`.
 
+### dbt
+
+dbt is a batch job, not a service. Put your dbt project and its `profiles.yml` in `/var/lib/lakehouse/dbt` (nothing is shipped); Trino
+is found through `TRINO_HOST` and `TRINO_PORT`. `ujust dbt run` runs `dbt build` once and shows the result. `ujust dbt schedule on`
+runs it on `DBT_SCHEDULE` from `stack.env` (default `hourly`; any systemd calendar value), `ujust dbt schedule off` stops that, and
+`ujust dbt schedule status` shows the timer and the last result. Nothing is scheduled by default.
+
 ## One image, several hosts
 
 Several servers can run this same image and differ only in which services they start. One optional file per host,
@@ -106,6 +114,53 @@ address its ports bind to. Without the file, everything is local. Plain steps:
 
 Memory limits are optional: set `MEMORY_MAX_<SERVICE>` (for example `MEMORY_MAX_TRINO=6G`) in `stack.env`; the default is no limit. The
 heavy services have one: Kafka, Trino, the Spark master and worker, Superset and the three Airflow processes.
+
+## Security and TLS
+
+What the image ships: every service is off, every port is bound to `127.0.0.1` unless you set `BIND_ADDRESS`, no secret is shipped, and
+no certificate or TLS setting is configured. Between services the protocols are plain (PostgreSQL, Kafka, S3 over http). The rest of
+this section is advice, not configuration:
+
+- **Hosts of one lakehouse talk over Tailscale.** WireGuard already encrypts and authenticates host-to-host traffic, so there is no
+  per-service TLS. Set `BIND_ADDRESS` to the host's tailnet IP (`tailscale ip -4`) and keep the LAN closed. The base image installs
+  firewalld; its default zone and open services were not checked here, so look with `sudo firewall-cmd --list-all`.
+- **Limit who reaches what with Tailscale ACLs.** For example, only the Superset host may reach PostgreSQL on 5432 (tag the machines
+  in the admin console, then in the policy file):
+
+  ```
+  {
+    "tagOwners": {"tag:superset": ["autogroup:admin"], "tag:postgres": ["autogroup:admin"]},
+    "acls": [
+      {"action": "accept", "src": ["tag:superset"], "dst": ["tag:postgres:5432"]}
+    ]
+  }
+  ```
+
+- **Browser UIs (Superset, Airflow, Trino, pgAdmin) go behind Traefik with a certificate** from `sudo tailscale cert`, or from ACME
+  if the host is public. The image ships neither a certificate nor an ACME setting: you provide them in `/etc/traefik/dynamic`. An
+  example of one TLS router (not shipped; put the files in place with `tailscale cert --cert-file ... --key-file ... <name>.<tailnet>.ts.net`):
+
+  ```yaml
+  # /etc/traefik/dynamic/superset.yml  (example)
+  tls:
+    certificates:
+      - certFile: /etc/traefik/dynamic/certs/host.crt
+        keyFile: /etc/traefik/dynamic/certs/host.key
+  http:
+    routers:
+      superset:
+        rule: Host(`host.example.ts.net`)
+        entryPoints: [websecure]
+        service: superset
+        tls: {}
+    services:
+      superset:
+        loadBalancer:
+          servers:
+            - url: http://superset:8088
+  ```
+
+- **Revisit per-service TLS** (PostgreSQL `sslmode`, Kafka SSL, S3 over https) as soon as any host communicates outside the tailnet.
 
 ## Traefik and Gluetun
 

@@ -1,0 +1,5 @@
+dbt-core==1.10.6
+# dbt-trino replaces dbt-spark. Beyond the engine change this removes the
+# thrift/SASL stack entirely, and with it the dotted-schema workaround the
+# Spark adapter needed: dbt-trino addresses catalog.schema.table directly.
+dbt-trino==1.10.3

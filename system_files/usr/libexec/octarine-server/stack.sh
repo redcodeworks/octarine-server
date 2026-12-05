@@ -8,6 +8,8 @@ set -uo pipefail
 defaults=${STACK_DEFAULTS:-/usr/share/octarine-server/stack.defaults}
 envfile=${STACK_ENV:-/etc/octarine-server/stack.env}
 dropin=${STACK_BOOT_DROPIN:-/etc/systemd/system/multi-user.target.d/octarine-server.conf}
+timer_dropin=${STACK_TIMER_DROPIN:-/etc/systemd/system/dbt.timer.d/schedule.conf}
+timer_wants=${STACK_TIMER_WANTS:-/etc/systemd/system/timers.target.d/octarine-server-dbt.conf}
 systemctl=${STACK_SYSTEMCTL:-systemctl}
 podman=${STACK_PODMAN:-podman}
 
@@ -24,6 +26,7 @@ units_of() {
 	airflow) echo "airflow-apiserver airflow-scheduler airflow-dag-processor" ;;
 	connect) echo "connect" ;;
 	superset) echo "superset" ;;
+	dbt) echo "dbt" ;;
 	spark) echo "spark-master spark-worker" ;;
 	hadoop) echo "hadoop-namenode hadoop-datanode" ;;
 	traefik) echo "traefik" ;;
@@ -36,13 +39,14 @@ services_of_group() {
 	datastore) echo "postgresql valkey seaweedfs pgadmin" ;;
 	kafka) echo "kafka" ;;
 	lakehouse) echo "lakekeeper trino airflow connect superset" ;;
+	batch) echo "dbt" ;;
 	spark-hadoop) echo "spark hadoop" ;;
 	proxy) echo "traefik gluetun" ;;
 	*) return 1 ;;
 	esac
 }
-all_services="postgresql valkey seaweedfs pgadmin kafka lakekeeper trino airflow connect superset spark hadoop traefik gluetun"
-all_groups="datastore kafka lakehouse spark-hadoop proxy"
+all_services="postgresql valkey seaweedfs pgadmin kafka lakekeeper trino airflow connect superset dbt spark hadoop traefik gluetun"
+all_groups="datastore kafka lakehouse batch spark-hadoop proxy"
 
 # secrets each service needs on the host that runs it (the init units run where the service runs and need these too)
 secrets_of() {
@@ -74,9 +78,10 @@ Usage: ujust <verb> [service|group ...]
             --list shows which secrets each service needs and which exist;
             --import NAME [--file FILE] [--replace] reads one value from stdin or FILE (never from the command line)
   list      show the services, the groups and the SERVICES of this host
+  dbt       run | schedule on|off|status: run dbt now, or on the DBT_SCHEDULE of stack.env (a timer, off by default)
 Without a name, a verb acts on SERVICES from /etc/octarine-server/stack.env.
-Services: postgresql valkey seaweedfs pgadmin kafka lakekeeper trino airflow connect superset spark hadoop traefik gluetun
-Groups:   datastore kafka lakehouse spark-hadoop proxy
+Services: postgresql valkey seaweedfs pgadmin kafka lakekeeper trino airflow connect superset dbt spark hadoop traefik gluetun
+Groups:   datastore kafka lakehouse batch spark-hadoop proxy
 EOF
 }
 
@@ -300,6 +305,56 @@ cmd_secrets() {
 	echo "Values are never printed. Another host that needs the same secret: ujust secrets --import NAME (value on stdin)."
 }
 
+# --- dbt: a batch job, run now or on a schedule -----------------------------------------------------------------------------------------
+# `schedule on` writes two drop-ins: OnCalendar from DBT_SCHEDULE for dbt.timer (a timer cannot read an EnvironmentFile for it), and a
+# Wants= on timers.target so the timer comes back after a reboot (the shipped timer has no [Install] section). `off` removes both.
+cmd_dbt() {
+	local action=${1:-} sub=${2:-}
+	case ${action} in
+	run)
+		"${systemctl}" start dbt.service
+		local rc=$?
+		"${systemctl}" show dbt.service -p Result -p ExecMainStatus
+		return "${rc}"
+		;;
+	schedule)
+		case ${sub} in
+		on)
+			[[ -n ${DBT_SCHEDULE:-} && ${DBT_SCHEDULE} != *$'\n'* ]] || {
+				echo "DBT_SCHEDULE is empty or has more than one line" >&2
+				return 1
+			}
+			mkdir -p "$(dirname "${timer_dropin}")" "$(dirname "${timer_wants}")"
+			printf '[Timer]\nOnCalendar=\nOnCalendar=%s\n' "${DBT_SCHEDULE}" >"${timer_dropin}"
+			printf '[Unit]\nWants=dbt.timer\n' >"${timer_wants}"
+			"${systemctl}" daemon-reload
+			"${systemctl}" start dbt.timer
+			echo "dbt runs on: ${DBT_SCHEDULE}   Undo: ujust dbt schedule off"
+			;;
+		off)
+			rm -f "${timer_dropin}" "${timer_wants}"
+			"${systemctl}" stop dbt.timer
+			"${systemctl}" daemon-reload
+			echo "dbt is no longer scheduled."
+			;;
+		status)
+			echo "timer: $("${systemctl}" is-active dbt.timer 2>/dev/null || true)   schedule: ${DBT_SCHEDULE:-hourly}"
+			"${systemctl}" list-timers dbt.timer --no-pager 2>/dev/null || true
+			"${systemctl}" show dbt.service -p Result -p ExecMainStartTimestamp 2>/dev/null || true
+			;;
+		*)
+			echo "Usage: ujust dbt schedule on|off|status" >&2
+			return 2
+			;;
+		esac
+		;;
+	*)
+		echo "Usage: ujust dbt run | schedule on|off|status" >&2
+		return 2
+		;;
+	esac
+}
+
 cmd_list() {
 	echo "Services: ${all_services}"
 	echo "Groups:"
@@ -323,9 +378,10 @@ for a in "$@"; do [[ $a == -h || $a == --help ]] && {
 load_config
 case ${verb} in
 start | stop | restart | enable | disable | secrets) need_root "$@" ;;
+dbt) [[ ${1:-} == run || ${2:-} == on || ${2:-} == off ]] && need_root "$@" ;;
 esac
 case ${verb} in
-start | stop | restart | status | enable | disable | secrets | list) "cmd_${verb}" "$@" ;;
+start | stop | restart | status | enable | disable | secrets | list | dbt) "cmd_${verb}" "$@" ;;
 *)
 	echo "Unknown command: ${verb}" >&2
 	usage >&2

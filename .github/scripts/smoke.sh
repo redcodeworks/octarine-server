@@ -36,7 +36,7 @@ check "no Quadlet of ours has an [Install] section (nothing starts on boot)" "! 
 check "the Podman generator accepts our Quadlets" "QUADLET_UNIT_DIRS=$mine $gen --dryrun"
 out=$(QUADLET_UNIT_DIRS=$mine $gen --dryrun 2>/dev/null)
 # the units the Quadlets must generate (one list, extended with every service that ships)
-units="postgresql valkey seaweedfs kafka traefik gluetun pgadmin lakekeeper trino init-postgres-lakekeeper init-s3-bucket init-lakekeeper-migrate init-lakekeeper init-trino-conf spark-master spark-worker hadoop-namenode hadoop-datanode airflow-apiserver airflow-scheduler airflow-dag-processor init-airflow init-postgres-airflow connect superset init-superset init-postgres-superset"
+units="postgresql valkey seaweedfs kafka traefik gluetun pgadmin lakekeeper trino init-postgres-lakekeeper init-s3-bucket init-lakekeeper-migrate init-lakekeeper init-trino-conf spark-master spark-worker hadoop-namenode hadoop-datanode airflow-apiserver airflow-scheduler airflow-dag-processor init-airflow init-postgres-airflow connect superset init-superset init-postgres-superset dbt"
 for u in $units; do
 	check "the generator makes $u.service" "grep -qx -e '---$u.service---' <<<\"\$out\""
 done
@@ -48,6 +48,7 @@ check "the shipped stack defaults and example are installed" "test -s /usr/share
 check "no Quadlet pulls images ahead of its first start (no Pull= line)" "! grep -l '^Pull=' $mine/*"
 check "Spark, Hadoop and Java are not in the image (they run as containers, pulled at first start)" "! command -v java && ! command -v spark-submit && ! command -v hdfs && ! rpm -qa | grep -iE '^(java-|spark|hadoop)'"
 check "just and ujust are installed and ujust lists the stack recipes" "command -v just && ujust --list | grep -q 'start' && ujust --list | grep -q 'secrets'"
+check "dbt.timer is installed, has no [Install] section and is not enabled" "test -s /usr/lib/systemd/system/dbt.timer && ! grep -q '^\\[Install\\]' /usr/lib/systemd/system/dbt.timer && ! find /etc/systemd/system /usr/lib/systemd/system -name dbt.timer -path '*.wants/*' | grep -q ."
 check "the init scripts of the Quadlets are executable" "for f in /usr/libexec/octarine-server/*.sh; do test -x \$f || exit 1; done; test -n \"\$(ls /usr/libexec/octarine-server)\""
 check "the tmpfiles.d file for the Quadlet host directories is installed" "test -s /usr/lib/tmpfiles.d/octarine-server.conf"
 check "an image build leaves /boot empty" "test -z \"\$(ls -A /boot)\""

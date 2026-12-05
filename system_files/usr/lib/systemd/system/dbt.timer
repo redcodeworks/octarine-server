@@ -1,0 +1,13 @@
+# Runs dbt.service on a schedule. Shipped DISABLED and without an [Install] section: only `ujust dbt schedule on` activates it, and
+# `ujust dbt schedule off` removes it again. The OnCalendar below is the default; `schedule on` overrides it from DBT_SCHEDULE in
+# stack.env through a drop-in, because a timer cannot read an EnvironmentFile for OnCalendar.
+[Unit]
+Description=Run dbt on a schedule
+
+[Timer]
+Unit=dbt.service
+OnCalendar=hourly
+# Catch up on a run missed while the host was off, instead of silently skipping it.
+Persistent=true
+# Avoid every timer on the host firing at exactly :00.
+RandomizedDelaySec=120
