@@ -1,0 +1,41 @@
+# Origin: pgAdmin's container documentation (https://www.pgadmin.org/docs/pgadmin4/latest/container_deployment.html), adapted from the
+# author's lakehouse compose file. Deviations: published on BIND_ADDRESS (default loopback), the admin password is a Podman secret, and no servers.json is shipped:
+# add the server in the web UI (host `pgsql` (or POSTGRES_HOST), port 5432, user `postgres`, password from the postgresql-password secret:
+#   sudo podman secret inspect --showsecret postgresql-password --format '{{.SecretData}}' ).
+# Image pinned by exact tag and digest, no AutoUpdate=. Shipped but OFF: no [Install] section, nothing is enabled.
+# Start: sudo systemctl start pgadmin    Stop: sudo systemctl stop pgadmin    Needs: secret pgadmin-password.
+# Web UI: http://127.0.0.1:9876 , login admin@example.com (change PGADMIN_DEFAULT_EMAIL in a copy under /etc/containers/systemd/).
+[Unit]
+Description=pgAdmin (PostgreSQL web client)
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+ContainerName=pgadmin
+Image=docker.io/dpage/pgadmin4:9.19@sha256:3591b3d02910dcd817dec6fcaa681c278ba6966945283dd0ea0042731c330c83
+Network=lakehouse.network
+
+PublishPort=${BIND_ADDRESS}:9876:5050
+
+Volume=pgadmin-data.volume:/var/lib/pgadmin
+
+Environment=PGADMIN_DEFAULT_EMAIL=admin@example.com
+Environment=PGADMIN_LISTEN_PORT=5050
+Environment=PGADMIN_DISABLE_POSTFIX=True
+Secret=pgadmin-password,type=env,target=PGADMIN_DEFAULT_PASSWORD
+
+HealthCmd=wget -q -O /dev/null http://127.0.0.1:5050/misc/ping
+HealthInterval=15s
+HealthRetries=5
+HealthStartPeriod=30s
+
+NoNewPrivileges=true
+
+[Service]
+# Endpoints and the bind address: shipped defaults first, then the owner's overrides (see /usr/share/octarine-server/stack.env.example).
+EnvironmentFile=/usr/share/octarine-server/stack.defaults
+EnvironmentFile=-/etc/octarine-server/stack.env
+Restart=always
+TimeoutStartSec=300
+
+# No [Install] section: nothing starts on boot.

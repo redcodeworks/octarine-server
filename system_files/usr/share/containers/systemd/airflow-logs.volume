@@ -1,0 +1,9 @@
+# Origin: the author's lakehouse stack (podman/quadlets, same author), adapted to a system (root) Quadlet.
+# Deviations: rootful instead of rootless; no pods (one container per service, aliases on the lakehouse network); endpoints and bind
+# address from stack.env; the image is built by this repository (images/, ghcr.io/redcodeworks/octarine-server-*, signed, floating
+# :latest because it is our own); the init steps are Quadlets. Shipped but OFF: no [Install] section.
+[Unit]
+Description=Airflow task and scheduler logs
+
+[Volume]
+VolumeName=airflow-logs

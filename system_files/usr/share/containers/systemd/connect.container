@@ -1,0 +1,53 @@
+# Origin: the author's lakehouse stack (podman/quadlets, same author), adapted to a system (root) Quadlet.
+# Deviations: rootful instead of rootless; no pods (one container per service, aliases on the lakehouse network); endpoints and bind
+# address from stack.env; the image is built by this repository (images/, ghcr.io/redcodeworks/octarine-server-*, signed, floating
+# :latest because it is our own); the init steps are Quadlets. Shipped but OFF: no [Install] section.
+# Start: sudo systemctl start connect   (needs Kafka: KAFKA_BOOTSTRAP)
+[Unit]
+Description=Kafka Connect with the Debezium connectors and the Iceberg sink
+# Wants, not Requires, would pull a local Kafka; Connect retries the broker, so only the order is declared.
+After=kafka.service
+
+[Container]
+ContainerName=kafka-connect
+Image=ghcr.io/redcodeworks/octarine-server-connect:latest
+Network=lakehouse.network
+NetworkAlias=connect
+PublishPort=${BIND_ADDRESS}:8083:8083
+
+Environment=BOOTSTRAP_SERVERS=${KAFKA_BOOTSTRAP}
+Environment=GROUP_ID=lakehouse-connect
+# Connect keeps its own state in Kafka topics rather than on disk.
+Environment=CONFIG_STORAGE_TOPIC=_connect_configs
+Environment=OFFSET_STORAGE_TOPIC=_connect_offsets
+Environment=STATUS_STORAGE_TOPIC=_connect_statuses
+Environment=CONFIG_STORAGE_REPLICATION_FACTOR=1
+Environment=OFFSET_STORAGE_REPLICATION_FACTOR=1
+Environment=STATUS_STORAGE_REPLICATION_FACTOR=1
+# JSON with schemas: it lets the Iceberg sink create typed, correctly-nullable columns.
+Environment=KEY_CONVERTER=org.apache.kafka.connect.json.JsonConverter
+Environment=VALUE_CONVERTER=org.apache.kafka.connect.json.JsonConverter
+Environment=CONNECT_KEY_CONVERTER_SCHEMAS_ENABLE=true
+Environment=CONNECT_VALUE_CONVERTER_SCHEMAS_ENABLE=true
+
+# The sink writes data files itself, so it needs real object-store credentials.
+Secret=s3-access-key,type=env,target=AWS_ACCESS_KEY_ID
+Secret=s3-secret-key,type=env,target=AWS_SECRET_ACCESS_KEY
+Environment=AWS_REGION=us-east-1
+
+HealthCmd=curl -fsS http://localhost:8083/connectors -o /dev/null
+HealthInterval=15s
+HealthRetries=10
+HealthStartPeriod=60s
+
+NoNewPrivileges=true
+
+[Service]
+EnvironmentFile=/usr/share/octarine-server/stack.defaults
+EnvironmentFile=-/etc/octarine-server/stack.env
+Restart=always
+TimeoutStartSec=300
+# A JVM that handles SIGTERM exits 143: a clean stop, not a failed unit.
+SuccessExitStatus=143
+
+# No [Install] section.

@@ -1,0 +1,34 @@
+# Origin: the author's lakehouse stack (podman/quadlets, same author), adapted to a system (root) Quadlet.
+# Deviations: rootful instead of rootless; no pods (one container per service, aliases on the lakehouse network); endpoints and bind
+# address come from stack.env; the init steps are Quadlets here.
+# Shipped but OFF: no [Install] section, nothing is enabled in the image.
+[Unit]
+Description=Init: bootstrap Lakekeeper, register the warehouse, create the namespaces
+# Runs where Lakekeeper runs. The warehouse needs its bucket (init-s3-bucket, on the SeaweedFS host) to exist: start that first.
+Requires=lakekeeper.service
+After=lakekeeper.service init-s3-bucket.service
+
+[Container]
+ContainerName=init-lakekeeper
+# The pinned Trino image (as in trino.container) only supplies sh and curl here.
+Image=docker.io/trinodb/trino:483@sha256:db58cc93e593a2706553745f276bb119c9810e69918be56ecde088ba7ccb0534
+Network=lakehouse.network
+
+Volume=/usr/libexec/octarine-server:/scripts:ro
+Entrypoint=/bin/sh
+Environment=LAKEKEEPER_URL=${LAKEKEEPER_URL}
+Environment=S3_ENDPOINT=${S3_ENDPOINT}
+Exec=/scripts/init-lakekeeper.sh
+
+Secret=s3-access-key,type=env,target=S3_ACCESS_KEY
+Secret=s3-secret-key,type=env,target=S3_SECRET_KEY
+
+[Service]
+# Endpoints and the bind address: shipped defaults first, then the owner's overrides (see /usr/share/octarine-server/stack.env.example).
+EnvironmentFile=/usr/share/octarine-server/stack.defaults
+EnvironmentFile=-/etc/octarine-server/stack.env
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=180
+
+# No [Install] section.

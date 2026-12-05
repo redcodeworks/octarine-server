@@ -1,0 +1,50 @@
+# Origin: Apache Spark / Apache Hadoop container images and their documentation (spark.apache.org, hadoop.apache.org); written for this image.
+# Pinned by exact tag and digest, no AutoUpdate=, no Pull=always: the image is downloaded when the unit is first started. Published on
+# ${BIND_ADDRESS} (default 127.0.0.1). Shipped but OFF: no [Install] section.
+# HDFS only (namenode and datanode, replication 1). YARN is left out: Spark standalone does the computing here, and YARN would add a
+# resource manager and node manager (more memory, more config) for nothing the stack uses.
+# Start: sudo systemctl start hadoop-namenode hadoop-datanode
+# The datanode hands clients its address on the lakehouse network (hostname datanode), so read and write data from containers on that
+# network; from the host, the namenode web UI and metadata calls work, bulk data transfer does not.
+[Unit]
+Description=HDFS namenode
+
+[Container]
+ContainerName=hadoop-namenode
+Image=docker.io/apache/hadoop:3.4.3@sha256:127774dadab40ce84df7ac668a7a8c99945688b3fe336f1388f4477ca33e1529
+HostName=namenode
+Network=lakehouse.network
+NetworkAlias=namenode
+# 9870 namenode web UI, 8020 namenode RPC
+PublishPort=${BIND_ADDRESS}:9870:9870
+PublishPort=${BIND_ADDRESS}:8020:8020
+
+Volume=hdfs-namenode.volume:/data/nn:U
+# The image turns FILE.XML_key=value variables into the Hadoop XML configuration.
+Environment=CORE-SITE.XML_fs.defaultFS=hdfs://${HDFS_NAMENODE}
+Environment=HDFS-SITE.XML_dfs.replication=1
+Environment=HDFS-SITE.XML_dfs.namenode.name.dir=/data/nn/name
+Environment=HDFS-SITE.XML_dfs.datanode.data.dir=/data/dn/data
+Environment=HDFS-SITE.XML_dfs.namenode.rpc-address=namenode:8020
+Environment=HDFS-SITE.XML_dfs.namenode.rpc-bind-host=0.0.0.0
+# The image formats the namenode when this directory is ABSENT (not when it is empty), so it is a path that does not exist yet inside
+# the mounted volume.
+Environment=ENSURE_NAMENODE_DIR=/data/nn/name
+Exec=hdfs namenode
+
+HealthCmd=/bin/sh -c "exec 3<>/dev/tcp/127.0.0.1/8020"
+HealthInterval=15s
+HealthRetries=8
+HealthStartPeriod=60s
+Notify=healthy
+
+# No NoNewPrivileges: the image's starter script runs `sudo chmod o+rwx /data` before it starts the daemon.
+
+[Service]
+EnvironmentFile=/usr/share/octarine-server/stack.defaults
+EnvironmentFile=-/etc/octarine-server/stack.env
+Restart=always
+TimeoutStartSec=600
+SuccessExitStatus=143
+
+# No [Install] section.

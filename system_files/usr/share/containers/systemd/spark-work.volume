@@ -1,0 +1,5 @@
+[Unit]
+Description=Spark worker scratch and application logs
+
+[Volume]
+VolumeName=spark-work

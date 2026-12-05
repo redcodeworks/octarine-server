@@ -1,0 +1,30 @@
+# Origin: the author's lakehouse stack (podman/quadlets, same author), adapted to a system (root) Quadlet.
+# Deviations: rootful instead of rootless; no pods (one container per service, aliases on the lakehouse network); endpoints and bind
+# address come from stack.env; the init steps are Quadlets here.
+# Shipped but OFF: no [Install] section, nothing is enabled in the image.
+[Unit]
+Description=Init (runs where SeaweedFS runs): SeaweedFS buckets of the lakehouse (warehouse, exchange)
+Requires=seaweedfs.service
+After=seaweedfs.service
+
+[Container]
+ContainerName=init-s3-bucket
+# The same pinned image as seaweedfs.container (it carries `weed shell`).
+Image=docker.io/chrislusf/seaweedfs:4.53@sha256:ccad23e18639c8b98cee17e7100b95830a06077b56d8e5b006d6dcf8ec5e94a0
+Network=lakehouse.network
+
+Volume=/usr/libexec/octarine-server:/scripts:ro
+Entrypoint=/bin/sh
+Environment=SEAWEEDFS_MASTER=${SEAWEEDFS_MASTER}
+Environment=SEAWEEDFS_FILER=${SEAWEEDFS_FILER}
+Exec=/scripts/init-s3-bucket.sh
+
+[Service]
+# Endpoints and the bind address: shipped defaults first, then the owner's overrides (see /usr/share/octarine-server/stack.env.example).
+EnvironmentFile=/usr/share/octarine-server/stack.defaults
+EnvironmentFile=-/etc/octarine-server/stack.env
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=120
+
+# No [Install] section.

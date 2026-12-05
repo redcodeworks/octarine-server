@@ -26,12 +26,18 @@ docker:
 YAML
 	# uCore's policy (ublue-os-signing) stays as it is; this adds the rule for our own path. The key path is the one the
 	# image will have, not the test directory
-	tmp=$(mktemp)
-	jq --arg ref "ghcr.io/${org}/${name}" --arg key "/etc/pki/containers/${org}-${name}.pub" \
-		'.transports.docker[$ref] = [{"type": "sigstoreSigned", "keyPath": $key, "signedIdentity": {"type": "matchRepository"}}]' \
-		"${policy}" >"${tmp}"
-	install -m644 "${tmp}" "${policy}"
-	rm -f "${tmp}"
+	# The service images that this repository builds (images/<suffix>, published as <name>-<suffix>) are signed with the same key.
+	repos=("${name}")
+	# shellcheck disable=SC2086 # the suffixes are a space separated list
+	for suffix in ${SERVICE_IMAGE_SUFFIXES:-airflow connect superset dbt}; do repos+=("${name}-${suffix}"); done
+	for repo in "${repos[@]}"; do
+		tmp=$(mktemp)
+		jq --arg ref "ghcr.io/${org}/${repo}" --arg key "/etc/pki/containers/${org}-${name}.pub" \
+			'.transports.docker[$ref] = [{"type": "sigstoreSigned", "keyPath": $key, "signedIdentity": {"type": "matchRepository"}}]' \
+			"${policy}" >"${tmp}"
+		install -m644 "${tmp}" "${policy}"
+		rm -f "${tmp}"
+	done
 else
 	echo "IMAGE_ORG, IMAGE_NAME or cosign.pub missing: not adding a signature policy for this image"
 fi

@@ -1,0 +1,119 @@
+---
+name: Build service images
+# The images the lakehouse Quadlets run that no upstream publishes: octarine-server-airflow, -connect and -superset (images/<name>/).
+# Same flow as the server image: testing builds the `testing` tag, main builds `latest`; the digest is signed with the same key in a job
+# of the `signing` environment, and only then does the moving tag move. Built when images/ changes (or by hand), not daily: the base
+# images are pinned by tag, so nothing changes unless the files do.
+on:
+  push:
+    branches:
+      - main
+      - testing
+    paths:
+      - 'images/**'
+      - '.github/workflows/build-images.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build_push:
+    name: Build ${{ matrix.image }}
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [airflow, connect, superset, dbt]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Names and tags
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          channel=testing
+          [[ "${GITHUB_REF}" != refs/heads/main ]] || channel=latest
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/octarine-server-${IMAGE}"
+          echo "REGISTRY_IMAGE=${registry}" >> "${GITHUB_ENV}"
+          echo "IMMUTABLE_TAG=${channel}-${GITHUB_SHA::7}" >> "${GITHUB_ENV}"
+
+      - name: Build
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: podman build -t "local/${IMAGE}" "images/${IMAGE}"
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Only the immutable tag is pushed here; the moving tag (testing or latest) moves in the sign job, after the digest is signed.
+      - name: Push the immutable tag
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: .github/scripts/push-tags.sh "local/${IMAGE}" "${REGISTRY_IMAGE}" "${IMMUTABLE_TAG}"
+
+  sign:
+    name: Sign ${{ matrix.image }}
+    needs: build_push
+    runs-on: ubuntu-26.04
+    environment: signing
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [airflow, connect, superset, dbt]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The digest of the immutable tag the build job pushed for this very commit.
+      - name: Names, tags and the digest to sign
+        id: what
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          channel=testing
+          [[ "${GITHUB_REF}" != refs/heads/main ]] || channel=latest
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/octarine-server-${IMAGE}"
+          immutable="${channel}-${GITHUB_SHA::7}"
+          digest=$(skopeo inspect --raw "docker://${registry}:${immutable}" | sha256sum | sed 's/ .*//; s/^/sha256:/')
+          {
+            echo "image=${registry}"
+            echo "immutable=${immutable}"
+            echo "moving=${channel}"
+            echo "digest=${digest}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Sign, verify and move the moving tag
+        uses: ./.github/actions/sign-images
+        with:
+          image: ${{ steps.what.outputs.image }}
+          digests: ${{ steps.what.outputs.digest }}
+          tags: ${{ steps.what.outputs.immutable }}
+          moving-tags: ${{ steps.what.outputs.moving }}
+          private-key: ${{ secrets.SIGNING_SECRET }}

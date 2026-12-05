@@ -1,0 +1,33 @@
+# Origin: the author's lakehouse stack (podman/quadlets, same author), adapted to a system (root) Quadlet.
+# Deviations: rootful instead of rootless; no pods (one container per service, aliases on the lakehouse network); endpoints and bind
+# address from stack.env; the image is built by this repository (images/, ghcr.io/redcodeworks/octarine-server-*, signed, floating
+# :latest because it is our own); the init steps are Quadlets. Shipped but OFF: no [Install] section.
+[Unit]
+Description=Init: Airflow metadata schema and admin user (runs where Airflow runs)
+Requires=init-postgres-airflow.service
+After=init-postgres-airflow.service
+
+[Container]
+ContainerName=init-airflow
+Image=ghcr.io/redcodeworks/octarine-server-airflow:latest
+Network=lakehouse.network
+Volume=/usr/libexec/octarine-server:/scripts:ro
+Entrypoint=/bin/bash
+Exec=/scripts/init-airflow.sh
+Environment=AIRFLOW__CORE__AUTH_MANAGER=airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+Environment=POSTGRES_HOST=${POSTGRES_HOST}
+Environment=POSTGRES_PORT=${POSTGRES_PORT}
+Secret=airflow-db-password,type=env,target=AIRFLOW_DB_PASSWORD
+Secret=airflow-fernet-key,type=env,target=AIRFLOW__CORE__FERNET_KEY
+Secret=airflow-secret-key,type=env,target=AIRFLOW__API__SECRET_KEY
+Secret=airflow-jwt-secret,type=env,target=AIRFLOW__API_AUTH__JWT_SECRET
+Secret=airflow-admin-password,type=env,target=AIRFLOW_ADMIN_PASSWORD
+
+[Service]
+EnvironmentFile=/usr/share/octarine-server/stack.defaults
+EnvironmentFile=-/etc/octarine-server/stack.env
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=600
+
+# No [Install] section.
