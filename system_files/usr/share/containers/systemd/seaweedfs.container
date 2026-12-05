@@ -1,11 +1,16 @@
 # Origin: the author's datastore-images bundle (redcodeworks/octarine-images, datastore-images/quadlets), rendered with its pinned images.
 # Deviations: rootful (system scope) instead of rootless; the ujust helper hints are replaced by plain systemctl commands; the
-# images, ports, volumes and network are unchanged. Shipped but OFF: no [Install] section, nothing is enabled in the image.
+# images, volumes and network are unchanged; the pod is dropped (each service is its own container on the lakehouse network, so a host can run any subset); ports are published on ${BIND_ADDRESS} (default 127.0.0.1). Shipped but OFF: no [Install] section, nothing is enabled in the image.
+# Start: sudo systemctl start seaweedfs   Stop: sudo systemctl stop seaweedfs
 [Unit]
 Description=SeaweedFS all-in-one (master, volume, filer, S3 gateway)
 
 [Container]
-Pod=datastore.pod
+Network=lakehouse.network
+NetworkAlias=seaweedfs
+PublishPort=${BIND_ADDRESS}:8333:8333
+PublishPort=${BIND_ADDRESS}:9333:9333
+PublishPort=${BIND_ADDRESS}:8889:8888
 ContainerName=seaweedfs
 # Exact tag and digest from images.txt of the datastore-images bundle ; no AutoUpdate= (see postgresql.container).
 Image=docker.io/chrislusf/seaweedfs:4.53@sha256:ccad23e18639c8b98cee17e7100b95830a06077b56d8e5b006d6dcf8ec5e94a0
@@ -16,12 +21,15 @@ Volume=seaweed-data.volume:/data
 # with random values), never in the image.
 Secret=seaweedfs-s3-config,type=mount
 
-# -ip.bind=0.0.0.0: the pod can sit on several networks, and without an explicit bind weed listens only on whichever network it
+# 8333 S3, 9333 master, 8889 filer (8888 inside).
+
+
+# -ip.bind=0.0.0.0: the container can sit on several networks, and without an explicit bind weed listens only on whichever network it
 # auto-detects as primary, which is not deterministic across restarts (other containers then get "connection refused").
 Exec=server -dir=/data -ip.bind=0.0.0.0 -s3 -s3.port=8333 -s3.config=/run/secrets/seaweedfs-s3-config \
      -master.port=9333 -filer -filer.port=8888 -volume.max=0 -metricsPort=0
 
-# 127.0.0.1, not localhost: localhost resolves to [::1] first, SeaweedFS binds IPv4 only, and busybox wget does not fall back.
+# 127.0.0.1 inside the container, not localhost: localhost resolves to [::1] first, SeaweedFS binds IPv4 only, and busybox wget does not fall back.
 HealthCmd=wget -q -O /dev/null http://127.0.0.1:9333/cluster/status
 HealthInterval=15s
 HealthRetries=6
@@ -38,8 +46,11 @@ NoNewPrivileges=true
 StopTimeout=45
 
 [Service]
+# Endpoints and the bind address: shipped defaults first, then the owner's overrides (see /usr/share/octarine-server/stack.env.example).
+EnvironmentFile=/usr/share/octarine-server/stack.defaults
+EnvironmentFile=-/etc/octarine-server/stack.env
 Restart=always
 TimeoutStartSec=300
 TimeoutStopSec=60
 
-# No [Install] section: pulled in by datastore-pod.service.
+# No [Install] section: nothing starts on boot.
