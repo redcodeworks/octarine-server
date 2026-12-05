@@ -54,6 +54,7 @@ NoNewPrivileges=true
 EnvironmentFile=/usr/share/octarine-server/stack.defaults
 EnvironmentFile=-/etc/octarine-server/stack.env
 Restart=always
+MemoryMax=${MEMORY_MAX_AIRFLOW_APISERVER}
 TimeoutStartSec=600
 
 # No [Install] section.

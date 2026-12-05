@@ -104,6 +104,9 @@ address its ports bind to. Without the file, everything is local. Plain steps:
    create their own role in PostgreSQL (Lakekeeper, Airflow, Superset) need the `postgresql-password` on their own host, because their
    init unit creates the role in the PostgreSQL that `POSTGRES_HOST` points to.
 
+Memory limits are optional: set `MEMORY_MAX_<SERVICE>` (for example `MEMORY_MAX_TRINO=6G`) in `stack.env`; the default is no limit. The
+heavy services have one: Kafka, Trino, the Spark master and worker, Superset and the three Airflow processes.
+
 ## Traefik and Gluetun
 
 Both ship off and bound to `BIND_ADDRESS`.

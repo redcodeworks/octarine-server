@@ -19,7 +19,7 @@ Image=docker.io/library/traefik:v3.8.0@sha256:00c9734983e74ae35a1fc18eaee9e9da13
 PublishPort=${BIND_ADDRESS}:80:80
 PublishPort=${BIND_ADDRESS}:443:443
 
-Volume=/etc/traefik/dynamic:/etc/traefik/dynamic:ro,z
+Volume=/etc/traefik/dynamic:/etc/traefik/dynamic:ro
 
 Exec=--entrypoints.web.address=:80 --entrypoints.websecure.address=:443 \
      --providers.file.directory=/etc/traefik/dynamic --providers.file.watch=true \

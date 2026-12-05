@@ -6,4 +6,5 @@ rules:
     ignore:
       - build.yml
       - test.yml
+      - build-images.yml
       - action.yml
