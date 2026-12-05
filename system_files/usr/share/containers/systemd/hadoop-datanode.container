@@ -15,16 +15,15 @@ NetworkAlias=datanode
 # 9864 datanode web UI
 PublishPort=${BIND_ADDRESS}:9864:9864
 
-Volume=hdfs-datanode.volume:/data/datanode:U
+Volume=hdfs-datanode.volume:/data/dn:U
 # The image turns FILE.XML_key=value variables into the Hadoop XML configuration.
 Environment=CORE-SITE.XML_fs.defaultFS=hdfs://${HDFS_NAMENODE}
 Environment=HDFS-SITE.XML_dfs.replication=1
-Environment=HDFS-SITE.XML_dfs.namenode.name.dir=file:///data/namenode
-Environment=HDFS-SITE.XML_dfs.datanode.data.dir=file:///data/datanode
+Environment=HDFS-SITE.XML_dfs.datanode.data.dir=/data/dn/data
 Environment=HDFS-SITE.XML_dfs.datanode.hostname=datanode
 Exec=hdfs datanode
 
-NoNewPrivileges=true
+# No NoNewPrivileges: the image's starter script runs `sudo chmod o+rwx /data` before it starts the daemon.
 
 [Service]
 EnvironmentFile=/usr/share/octarine-server/stack.defaults

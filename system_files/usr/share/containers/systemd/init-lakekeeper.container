@@ -10,8 +10,8 @@ After=lakekeeper.service init-s3-bucket.service
 
 [Container]
 ContainerName=init-lakekeeper
-# The Trino image only supplies sh and curl here. DIGEST PENDING: add @sha256:<digest> (same image as trino.container).
-Image=docker.io/trinodb/trino:483
+# The pinned Trino image (as in trino.container) only supplies sh and curl here.
+Image=docker.io/trinodb/trino:483@sha256:db58cc93e593a2706553745f276bb119c9810e69918be56ecde088ba7ccb0534
 Network=lakehouse.network
 
 Volume=/usr/libexec/octarine-server:/scripts:ro

@@ -3,7 +3,7 @@
 #
 # Apache publishes `iceberg-kafka-connect` on Maven Central as a thin jar only, so the plugin directory is assembled: pom.xml lists the
 # coordinates and Maven resolves the rest.
-FROM docker.io/library/maven:3.9-eclipse-temurin-17 AS deps
+FROM docker.io/library/maven:3.9-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584 AS deps
 
 # ICEBERG_VERSION is the sink; the base image below pins the Connect runtime it has to load into.
 ARG ICEBERG_VERSION=1.11.0
@@ -18,7 +18,7 @@ RUN mvn -B -q -Diceberg.version="${ICEBERG_VERSION}" \
       -DoutputDirectory=/plugins/iceberg-sink \
       -DincludeScope=runtime
 
-FROM docker.io/debezium/connect:3.0.0.Final
+FROM docker.io/debezium/connect:3.0.0.Final@sha256:039027b9fbe8f18545231806a3d05e292379d38953f0cafce35b90010e97fa8b
 
 # One directory per connector under /kafka/connect: the worker gives each its own classloader, which keeps the sink's Jackson from
 # fighting Debezium's.

@@ -9,7 +9,7 @@ After=init-postgres-lakekeeper.service
 
 [Container]
 ContainerName=init-lakekeeper-migrate
-Image=quay.io/lakekeeper/catalog:v0.13.1
+Image=quay.io/lakekeeper/catalog:v0.13.1@sha256:4749ee267a4524502f9786e3f7eb8d34c8fe2a7b316d232bab80ca47563d7c68
 Network=lakehouse.network
 
 Environment=LAKEKEEPER__PG_HOST_R=${POSTGRES_HOST}
