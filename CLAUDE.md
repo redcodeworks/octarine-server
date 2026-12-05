@@ -7,7 +7,7 @@ Project guidance for Claude Code. This file is the project's memory: keep durabl
 
 A personal, publicly shared bootc image for a home server: `ghcr.io/redcodeworks/octarine-server`, built on Universal Blue's uCore HCI
 (`ghcr.io/ublue-os/ucore-hci`, Fedora CoreOS; the tag is `stable`, `testing` also exists; Fedora 45 at the start). It started from the
-author's desktop image octarine-os (the pipeline model, the signing, the build-script layout) with everything desktop, variants and
+author's desktop image octarine-os (the pipeline model, the signing, the build-script layout) with variants and
 octarine-bins left out; those arrive only on a real need, as small pull requests. The server roles (which services run on the box) are
 the oss-lakehouse stack of the owner (see the Quadlet bullets under Layout); do not invent other services. Standing rule (Kevin, 2026-12-04): every service is OPT-IN and OFF: no `[Install]` section, no preset, no enabled symlink, no timer; the owner starts services with `ujust`/`systemctl` and enables them by hand. `smoke.sh` fails if one of our units would start on boot. `README.md` is the user-facing description.
 
@@ -124,6 +124,26 @@ disclaimer, last; its `### Fork it` heading is linked from `AGENTS.md`). America
   firewalld pointer. firewalld IS installed by the base (`install-ucore-minimal.sh` lists it); its default zone and services were NOT
   verified, so the README says to run `sudo firewall-cmd --list-all`. Revisit per-service TLS (PostgreSQL `sslmode`, Kafka SSL, S3 over
   https) when any host communicates outside the tailnet. Not added on purpose: storage-durability notes and Ignition/PXE docs (not asked).
+- Xfce (Kevin, 2026-12-04; this replaces the earlier "no desktop" rule): INSTALLED, OFF, like every service; Kevin does not care about image
+  size. Fedora 45 ships Xfce 4.20 (X11; `xfce4-session-wayland-session` exists but is not used). Packages (`packages/packages.txt`, names
+  checked against the Fedora 45 repository metadata with `dnf5 repoquery`, no group, weak dependencies off): `xfce4-session` (session
+  manager), `xfwm4` (window manager), `xfce4-panel`, `xfdesktop` (desktop and wallpaper), `xfce4-settings` (settings daemon and
+  manager), `xfce4-terminal`, `Thunar` (file manager), `xorg-x11-server-Xorg` (the X server; pulls the libinput driver and
+  mesa-dri-drivers), `lightdm` and `lightdm-gtk` (display manager and its GTK greeter). No browser, office, or other extras. Size: a
+  dry-run transaction into an EMPTY root (`dnf5 --installroot ... --assumeno`, offline from cached metadata) gives 388 packages, 256 MiB
+  download, 860 MiB installed; that counts base packages the image already has, so the real delta is smaller (estimate 400 to
+  500 MiB, not measured). PRESET FINDING: Fedora's `85-display-manager.preset` contains `enable lightdm.service` (and gdm, sddm, ...), so
+  installing the lightdm RPM can enable it through its scriptlet; whether the CoreOS base carries that preset file was NOT verified, so
+  `build_files/05-desktop-off.sh` (after `04-packages.sh`) runs `systemctl disable lightdm.service`, `systemctl set-default
+  multi-user.target` and removes the `display-manager.service` alias, with a comment saying why. Smoke checks (on the real image): the
+  session packages are installed, `systemctl get-default` is `multi-user.target`, `lightdm.service` is not enabled and
+  `/etc/systemd/system/display-manager.service` does not exist, `ujust --list` has `desktop`; the existing generic check still fails
+  on any unit of ours enabled by a preset or symlink. `ujust desktop on|off|status` is `cmd_desktop` in `stack.sh` (on and off are root
+  verbs through the usual single sudo): `on` = `set-default graphical.target` plus `enable lightdm.service` (no `--now`: it prints the
+  next step, reboot or `systemctl isolate graphical.target`), `off` = `set-default multi-user.target` plus `disable lightdm.service`
+  (a running session is not stopped), no argument or `status` prints the default target and lightdm's enabled and active state.
+  `tests/stack.sh` checks the calls against a fake `systemctl`; `tests/desktop-off.sh` checks the build step. Remote access is NOT
+  shipped (not asked); possible later, unverified: `xrdp` for the Xfce X11 session, or `wayvnc` if the Wayland session were used.
 - ujust control (Kevin, 2026-12-04): ucore-hci ships neither `just` nor `ujust`, so the image installs `just` from the Fedora repos
   (`packages/packages.txt`, the only package) and ships the smallest equivalent of Universal Blue's wrapper: `/usr/bin/ujust` runs
   `just --justfile /usr/share/octarine-server/justfile --working-directory /`. The justfile has thin recipes (`start stop restart status
@@ -214,7 +234,7 @@ fix. Unpinned dnf and build drift are intended (the base is there for fresh pack
 
 ## Differences from octarine-os (what was dropped and why)
 
-- Variants (dx, gx, nvidia), octarine-bins pinning, the brew files image, ujust menus, desktop, theming, gaming, `keep-deployments`: not needed
+- Variants (dx, gx, nvidia), octarine-bins pinning, the brew files image, ujust menus, theming, gaming, `keep-deployments`: not needed
   on a server; add on a real need.
 - Promotion: octarine-os retags the tested testing digest as latest on a push to main. Here the push to main simply builds and publishes
   again (about 15 minutes), which keeps the pipeline small; add the retag later if the extra build annoys.

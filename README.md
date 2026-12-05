@@ -53,6 +53,13 @@ in this order; the init units run once per start, are idempotent, and create rol
 Groups: `datastore` (postgresql, valkey, seaweedfs, pgadmin), `kafka`, `lakehouse` (lakekeeper, trino, airflow, connect, superset),
 `batch` (dbt), `spark-hadoop` and `proxy` (traefik, gluetun).
 
+### A desktop, when you need one
+
+Xfce (with the LightDM login screen) is installed but **off**: the machine boots headless exactly as without it. It is for a local graphical
+session when you need one at the console; the normal way to administer the server stays Cockpit and the web UIs of the services.
+`ujust desktop on` makes the next boot graphical (`ujust desktop off` undoes it, `ujust desktop status` shows where it stands);
+`sudo systemctl isolate graphical.target` starts it right away.
+
 ## Use the services
 
 Create the passwords once (random values, never shown; secrets that exist are left alone; this asks for sudo once):
