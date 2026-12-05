@@ -38,3 +38,7 @@ MEMORY_MAX_SUPERSET=infinity
 MEMORY_MAX_AIRFLOW_APISERVER=infinity
 MEMORY_MAX_AIRFLOW_SCHEDULER=infinity
 MEMORY_MAX_AIRFLOW_DAG_PROCESSOR=infinity
+MEMORY_MAX_DBT=infinity
+
+# When `ujust dbt schedule on` runs dbt: a systemd OnCalendar value (hourly, daily, "*-*-* 03:00:00" ...).
+DBT_SCHEDULE=hourly

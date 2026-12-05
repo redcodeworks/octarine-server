@@ -24,7 +24,7 @@ policy="${tmp}/etc/containers/policy.json"
 assert_eq "our scope is a sigstore rule (names are lower-cased)" "sigstoreSigned" "$(jq -r '.transports.docker["ghcr.io/redcodeworks/octarine-server"][0].type' "${policy}")"
 assert_eq "our rule points at the key path of the image" "/etc/pki/containers/redcodeworks-octarine-server.pub" "$(jq -r '.transports.docker["ghcr.io/redcodeworks/octarine-server"][0].keyPath' "${policy}")"
 assert_eq "the matchRepository identity is required" "matchRepository" "$(jq -r '.transports.docker["ghcr.io/redcodeworks/octarine-server"][0].signedIdentity.type' "${policy}")"
-for svc in airflow connect superset; do
+for svc in airflow connect superset dbt; do
 	assert_eq "the service image ${svc} is verified with the same key" "/etc/pki/containers/redcodeworks-octarine-server.pub" "$(jq -r --arg r "ghcr.io/redcodeworks/octarine-server-${svc}" '.transports.docker[$r][0].keyPath' "${policy}")"
 done
 assert_eq "the base's ublue-os rule is kept" "sigstoreSigned" "$(jq -r '.transports.docker["ghcr.io/ublue-os"][0].type' "${policy}")"

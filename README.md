@@ -44,13 +44,14 @@ in this order; the init units run once per start, are idempotent, and create rol
 | `airflow` | Workflow orchestration | 8085 | `postgresql-password`, `airflow-db-password`, `airflow-fernet-key`, `airflow-secret-key`, `airflow-jwt-secret`, `airflow-admin-password`, `s3-access-key`, `s3-secret-key` | `init-postgres-airflow`, `init-airflow`, `airflow-apiserver`, `airflow-scheduler`, `airflow-dag-processor` |
 | `connect` | Kafka Connect with Debezium and the Iceberg sink | 8083 | `s3-access-key`, `s3-secret-key` | `connect` |
 | `superset` | Dashboards | 8088 | `postgresql-password`, `superset-db-password`, `superset-secret-key`, `superset-admin-password`, `valkey-password` | `init-postgres-superset`, `init-superset`, `superset` |
+| `dbt` | dbt build against your project (batch job, see below) | none | none | `dbt` |
 | `spark` | Spark standalone (master, worker) | 7077, 8082, 8084 | none | `spark-master`, `spark-worker` |
 | `hadoop` | HDFS (namenode, datanode; no YARN) | 8020, 9870, 9864 | none | `hadoop-namenode`, `hadoop-datanode` |
 | `traefik` | Reverse proxy | 80, 443 | none | `traefik` |
 | `gluetun` | VPN client | none | none (settings file, see below) | `gluetun` |
 
 Groups: `datastore` (postgresql, valkey, seaweedfs, pgadmin), `kafka`, `lakehouse` (lakekeeper, trino, airflow, connect, superset),
-`spark-hadoop` and `proxy` (traefik, gluetun).
+`batch` (dbt), `spark-hadoop` and `proxy` (traefik, gluetun).
 
 ## Use the services
 
@@ -82,6 +83,13 @@ Nothing starts at boot. To start this host's services at every boot, `ujust enab
 pgAdmin uses `admin@example.com` with `pgadmin-password`, Airflow and Superset use the user `admin` with their admin-password secret;
 read a value with `sudo podman secret inspect --showsecret <name> --format '{{.SecretData}}'`. pgAdmin starts with no server defined:
 add host `pgsql`, port 5432, user `postgres` and the `postgresql-password`.
+
+### dbt
+
+dbt is a batch job, not a service. Put your dbt project and its `profiles.yml` in `/var/lib/lakehouse/dbt` (nothing is shipped); Trino
+is found through `TRINO_HOST` and `TRINO_PORT`. `ujust dbt run` runs `dbt build` once and shows the result. `ujust dbt schedule on`
+runs it on `DBT_SCHEDULE` from `stack.env` (default `hourly`; any systemd calendar value), `ujust dbt schedule off` stops that, and
+`ujust dbt schedule status` shows the timer and the last result. Nothing is scheduled by default.
 
 ## One image, several hosts
 

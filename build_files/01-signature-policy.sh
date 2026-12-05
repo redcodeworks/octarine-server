@@ -29,7 +29,7 @@ YAML
 	# The service images that this repository builds (images/<suffix>, published as <name>-<suffix>) are signed with the same key.
 	repos=("${name}")
 	# shellcheck disable=SC2086 # the suffixes are a space separated list
-	for suffix in ${SERVICE_IMAGE_SUFFIXES:-airflow connect superset}; do repos+=("${name}-${suffix}"); done
+	for suffix in ${SERVICE_IMAGE_SUFFIXES:-airflow connect superset dbt}; do repos+=("${name}-${suffix}"); done
 	for repo in "${repos[@]}"; do
 		tmp=$(mktemp)
 		jq --arg ref "ghcr.io/${org}/${repo}" --arg key "/etc/pki/containers/${org}-${name}.pub" \
