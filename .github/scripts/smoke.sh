@@ -42,8 +42,8 @@ for u in $units; do
 done
 check "no generated unit has an [Install] section" "! grep -q '^\\[Install\\]' <<<\"\$out\""
 # enabled by a preset or a .wants symlink would start it on boot even without [Install]
-all=$(grep -E '^---.*\.service---$' <<<"$out" | sed 's/^---//; s/---$//')
-check "none of our generated units is enabled by a preset or a .wants symlink" "for u in $(echo $all); do ! grep -rqE \"^enable +\$u\\\\b\" /usr/lib/systemd/system-preset /etc/systemd/system-preset 2>/dev/null && ! find /etc/systemd/system /usr/lib/systemd/system -name \"\$u\" -path '*.wants/*' 2>/dev/null | grep -q . || exit 1; done"
+all=$(grep -E '^---.*\.service---$' <<<"$out" | sed 's/^---//; s/---$//' | tr '\n' ' ')
+check "none of our generated units is enabled by a preset or a .wants symlink" "for u in $all; do ! grep -rqE \"^enable +\$u\\\\b\" /usr/lib/systemd/system-preset /etc/systemd/system-preset 2>/dev/null && ! find /etc/systemd/system /usr/lib/systemd/system -name \"\$u\" -path '*.wants/*' 2>/dev/null | grep -q . || exit 1; done"
 check "the tmpfiles.d file for the Quadlet host directories is installed" "test -s /usr/lib/tmpfiles.d/octarine-server.conf"
 check "an image build leaves /boot empty" "test -z \"\$(ls -A /boot)\""
 check "the update staging of the base is on" "grep -q '^AutomaticUpdatePolicy=stage' /etc/rpm-ostreed.conf"
