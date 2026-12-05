@@ -14,7 +14,7 @@ echo "== checks"
 
 check "IMAGE_ID is octarine-server" ". /usr/lib/os-release && [[ \$IMAGE_ID == octarine-server ]]"
 check "IMAGE_VERSION is the version of this build" ". /usr/lib/os-release && [[ \$IMAGE_VERSION == $IMAGE_VERSION ]]"
-check "PRETTY_NAME shows the name and the version" ". /usr/lib/os-release && [[ \$PRETTY_NAME == \"octarineServer ($IMAGE_VERSION)\" ]]"
+check "PRETTY_NAME shows the name and the version" ". /usr/lib/os-release && [[ \$PRETTY_NAME == \"octarineSvr ($IMAGE_VERSION)\" ]]"
 check "the signature policy has a sigstore rule for this image" "jq -e '.transports.docker[\"ghcr.io/$IMAGE_ORG/$IMAGE_NAME\"] | any(.type == \"sigstoreSigned\")' /etc/containers/policy.json"
 check "the signature policy keeps uCore's rule for ublue-os" "jq -e '.transports.docker[\"ghcr.io/ublue-os\"] | any(.type == \"sigstoreSigned\")' /etc/containers/policy.json"
 check "the policy key file is installed" "test -s /etc/pki/containers/$IMAGE_ORG-$IMAGE_NAME.pub"

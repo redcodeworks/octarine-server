@@ -39,7 +39,7 @@ disclaimer, last; its `### Fork it` heading is linked from `AGENTS.md`). America
   `00-image-info` logs the base, `01-signature-policy` adds our sigstore rule to `/etc/containers/policy.json` (uCore's own rules stay; we use
   `jq`, which uCore's own cleanup also relies on) and installs the key and the registries.d file, `02-system-files` guards against secrets
   and copies `system_files/`, `04-packages` installs `packages/packages.txt` (one dnf transaction, empty today), `21-image-identity` writes
-  `IMAGE_ID=octarine-server`, `IMAGE_VERSION` and `PRETTY_NAME="octarineServer (<version>)"` (the boot menu title), `final-cleanup` empties
+  `IMAGE_ID=octarine-server`, `IMAGE_VERSION` and `PRETTY_NAME="octarineSvr (<version>)"` (the boot menu title), `final-cleanup` empties
   `/boot`, `/run`, `/tmp` and `/var` (except the build cache) like uCore's `cleanup.sh`. There is no initramfs step (nothing here changes it;
   add `19-initramfs.sh` if a package ever does) and no `/var` tmpfiles generator (add octarine-os's `final-cleanup.sh` logic when a package
   ships files under `/var`).
@@ -143,7 +143,7 @@ disclaimer, last; its `### Fork it` heading is linked from `AGENTS.md`). America
   The skill and this repo agree on conventions; the one deviation: the skill's octarine-os helper `menu.sh` is not shipped (no menus).
 - Branding (Kevin, 2026-12-04): same logo as octarine-os for now (`assets/logo/octarine-logo-{dark,light,neutral}-512.png`, repo-only,
   not shipped in the image), same centered dark/light `<picture>` header in the README and the credit line (recolored Fedora
-  Silverblue logo; Fedora trademarks of Red Hat, Inc.). The image name, `PRETTY_NAME` and every ghcr path stay `octarine-server`.
+  Silverblue logo; Fedora trademarks of Red Hat, Inc.). Display name (Kevin, 2026-12-04): `octarineSvr` (README title, logo alt text, `PRETTY_NAME="octarineSvr (<version>)"`, gitleaks title). Identifiers stay `octarine-server`: the repository, the image and ghcr package names, `IMAGE_ID`, the `/etc|/usr/share|/usr/libexec/octarine-server` paths.
 - dbt (Kevin, 2026-12-04): a batch job, not a service. `images/dbt/` (the author's dbt image, `python:3.11-slim` pinned by tag and digest,
   hash-locked requirements, no project inside; published as `octarine-server-dbt`, in the `build-images.yml` matrix and in
   `SERVICE_IMAGE_SUFFIXES`). `dbt.container` is `Type=oneshot` (no `[Install]`), image `:latest`, mounts the owner's project from

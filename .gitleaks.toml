@@ -1,4 +1,4 @@
-title = "octarineServer gitleaks config"
+title = "octarineSvr gitleaks config"
 
 [extend]
 useDefault = true
