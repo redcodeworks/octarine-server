@@ -1,0 +1,28 @@
+# Origin: the author's lakehouse stack (podman/quadlets, same author), adapted to a system (root) Quadlet.
+# Deviations: rootful instead of rootless; secrets and host paths adapted (see README); the init steps are Quadlets here.
+# Shipped but OFF: no [Install] section, nothing is enabled in the image.
+[Unit]
+Description=Init: write Trino's configuration (catalogs hold the S3 and database passwords) into the trino-conf volume
+Requires=postgresql.service
+After=postgresql.service
+
+[Container]
+ContainerName=init-trino-conf
+# DIGEST PENDING: add @sha256:<digest> (same image as trino.container).
+Image=docker.io/trinodb/trino:483
+
+Volume=trino-conf.volume:/conf
+Volume=/usr/libexec/octarine-server:/scripts:ro
+Entrypoint=/bin/sh
+Exec=/scripts/init-trino-conf.sh
+
+Secret=s3-access-key,type=env,target=S3_ACCESS_KEY
+Secret=s3-secret-key,type=env,target=S3_SECRET_KEY
+Secret=postgresql-password,type=env,target=PG_PASSWORD
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=60
+
+# No [Install] section.

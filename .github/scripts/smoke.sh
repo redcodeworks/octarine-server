@@ -36,7 +36,7 @@ check "no Quadlet of ours has an [Install] section (nothing starts on boot)" "! 
 check "the Podman generator accepts our Quadlets" "QUADLET_UNIT_DIRS=$mine $gen --dryrun"
 out=$(QUADLET_UNIT_DIRS=$mine $gen --dryrun 2>/dev/null)
 # the units the Quadlets must generate (one list, extended with every service that ships)
-units="datastore-pod kafka-pod postgresql valkey seaweedfs kafka traefik gluetun pgadmin"
+units="datastore-pod kafka-pod postgresql valkey seaweedfs kafka traefik gluetun pgadmin catalog-pod trino-pod lakekeeper trino init-postgres init-s3-bucket init-lakekeeper-migrate init-lakekeeper init-trino-conf"
 for u in $units; do
 	check "the generator makes $u.service" "grep -qx -e '---$u.service---' <<<\"\$out\""
 done
@@ -44,6 +44,7 @@ check "no generated unit has an [Install] section" "! grep -q '^\\[Install\\]' <
 # enabled by a preset or a .wants symlink would start it on boot even without [Install]
 all=$(grep -E '^---.*\.service---$' <<<"$out" | sed 's/^---//; s/---$//' | tr '\n' ' ')
 check "none of our generated units is enabled by a preset or a .wants symlink" "for u in $all; do ! grep -rqE \"^enable +\$u\\\\b\" /usr/lib/systemd/system-preset /etc/systemd/system-preset 2>/dev/null && ! find /etc/systemd/system /usr/lib/systemd/system -name \"\$u\" -path '*.wants/*' 2>/dev/null | grep -q . || exit 1; done"
+check "the init scripts of the Quadlets are executable" "for f in /usr/libexec/octarine-server/*.sh; do test -x \$f || exit 1; done; test -n \"\$(ls /usr/libexec/octarine-server)\""
 check "the tmpfiles.d file for the Quadlet host directories is installed" "test -s /usr/lib/tmpfiles.d/octarine-server.conf"
 check "an image build leaves /boot empty" "test -z \"\$(ls -A /boot)\""
 check "the update staging of the base is on" "grep -q '^AutomaticUpdatePolicy=stage' /etc/rpm-ostreed.conf"

@@ -1,0 +1,42 @@
+# Origin: the author's lakehouse stack (podman/quadlets, same author), adapted to a system (root) Quadlet.
+# Deviations: rootful instead of rootless; secrets and host paths adapted (see README); the init steps are Quadlets here.
+# Shipped but OFF: no [Install] section, nothing is enabled in the image.
+[Unit]
+Description=Lakekeeper (Iceberg REST catalog)
+# The database role must exist and the schema must be migrated: the server refuses an unmigrated database.
+Requires=init-lakekeeper-migrate.service
+After=init-lakekeeper-migrate.service
+
+[Container]
+Pod=catalog.pod
+ContainerName=lakekeeper
+# Exact tag. DIGEST PENDING: add @sha256:<digest> (skopeo inspect --raw docker://quay.io/lakekeeper/catalog:v0.13.1 | sha256sum). No AutoUpdate=.
+Image=quay.io/lakekeeper/catalog:v0.13.1
+
+Environment=LAKEKEEPER__PG_HOST_R=pgsql
+Environment=LAKEKEEPER__PG_HOST_W=pgsql
+Environment=LAKEKEEPER__PG_PORT=5432
+Environment=LAKEKEEPER__PG_DATABASE=lakekeeper
+Environment=LAKEKEEPER__PG_USER=lakekeeper
+Secret=lakekeeper-db-password,type=env,target=LAKEKEEPER__PG_PASSWORD
+# Encrypts the S3 credentials Lakekeeper stores per warehouse. Losing or changing it makes them undecryptable.
+Secret=lakekeeper-encryption-key,type=env,target=LAKEKEEPER__PG_ENCRYPTION_KEY
+# Returned to clients as the catalog's base URI; `lakekeeper` is this pod's alias on the lakehouse network.
+Environment=LAKEKEEPER__BASE_URI=http://lakekeeper:8181
+
+Exec=serve
+
+# JSON exec form: the image is distroless, there is no /bin/sh for the default shell wrapper.
+HealthCmd=["CMD","/home/nonroot/lakekeeper","healthcheck"]
+HealthInterval=15s
+HealthRetries=8
+HealthStartPeriod=45s
+Notify=healthy
+
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+
+# No [Install] section: pulled in by catalog-pod.service.

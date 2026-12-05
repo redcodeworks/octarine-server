@@ -32,6 +32,9 @@ HealthInterval=10s
 HealthRetries=5
 HealthStartPeriod=30s
 
+# The service counts as started only when the health check passes, so units ordered After= it (the init units) see a working server.
+Notify=healthy
+
 NoNewPrivileges=true
 
 [Service]

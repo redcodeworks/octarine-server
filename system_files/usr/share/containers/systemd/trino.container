@@ -1,0 +1,34 @@
+# Origin: the author's lakehouse stack (podman/quadlets, same author), adapted to a system (root) Quadlet.
+# Deviations: rootful instead of rootless; secrets and host paths adapted (see README); the init steps are Quadlets here.
+# Shipped but OFF: no [Install] section, nothing is enabled in the image.
+[Unit]
+Description=Trino (SQL query engine over Iceberg and PostgreSQL)
+# Catalogs are loaded at start: the config must be written and the warehouse must exist.
+Requires=init-trino-conf.service init-lakekeeper.service
+After=init-trino-conf.service init-lakekeeper.service
+
+[Container]
+Pod=trino.pod
+ContainerName=trino
+# Exact tag. DIGEST PENDING: add @sha256:<digest> (skopeo inspect --raw docker://docker.io/trinodb/trino:483 | sha256sum). No AutoUpdate=.
+Image=docker.io/trinodb/trino:483
+
+Volume=trino-conf.volume:/etc/trino:ro
+Volume=trino-data.volume:/data/trino
+
+# Wait for "starting":false, not for the port: Trino answers HTTP before its catalogs are loaded.
+HealthCmd=/bin/sh -c "curl -fsS http://localhost:8080/v1/info | grep -q '\"starting\":false'"
+HealthInterval=15s
+HealthRetries=10
+HealthStartPeriod=45s
+Notify=healthy
+
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+# A JVM that handles SIGTERM exits 143: a clean stop, not a failed unit.
+SuccessExitStatus=143
+
+# No [Install] section: pulled in by trino-pod.service.

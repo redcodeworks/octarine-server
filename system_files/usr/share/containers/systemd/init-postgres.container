@@ -1,0 +1,27 @@
+# Origin: the author's lakehouse stack (podman/quadlets, same author), adapted to a system (root) Quadlet.
+# Deviations: rootful instead of rootless; secrets and host paths adapted (see README); the init steps are Quadlets here.
+# Shipped but OFF: no [Install] section, nothing is enabled in the image.
+[Unit]
+Description=Init: PostgreSQL roles and databases of the lakehouse services
+Requires=postgresql.service
+After=postgresql.service
+
+[Container]
+ContainerName=init-postgres
+# The same pinned image as postgresql.container (psql client).
+Image=docker.io/library/postgres:17.12-alpine@sha256:34261f594522cf41dfcb76aefd42b9d201098b0e6b23c9c68733f169e4218b6f
+Network=lakehouse.network
+
+Volume=/usr/libexec/octarine-server:/scripts:ro
+Entrypoint=/bin/sh
+Exec=/scripts/init-postgres.sh
+
+Secret=postgresql-password,type=env,target=PGPASSWORD
+Secret=lakekeeper-db-password,type=env,target=LAKEKEEPER_DB_PASSWORD
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=120
+
+# No [Install] section.

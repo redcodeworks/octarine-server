@@ -1,0 +1,18 @@
+# Origin: the author's lakehouse stack (podman/quadlets, same author), adapted to a system (root) Quadlet.
+# Deviations: rootful instead of rootless; secrets and host paths adapted (see README); the init steps are Quadlets here.
+# Shipped but OFF: no [Install] section, nothing is enabled in the image.
+[Unit]
+Description=Catalog pod (Iceberg REST catalog)
+Wants=network-online.target
+After=network-online.target
+
+[Pod]
+PodName=catalog
+# The alias is `lakekeeper`: it is what Lakekeeper advertises to clients as its base URI.
+HostName=lakekeeper
+NetworkAlias=lakekeeper
+Network=lakehouse.network
+
+PublishPort=127.0.0.1:8181:8181
+
+# No [Install] section. Start with: sudo systemctl start catalog-pod   (runs the init steps first, see lakekeeper.container)
