@@ -1,0 +1,29 @@
+# Origin: the author's datastore-images bundle (redcodeworks/octarine-images, datastore-images/quadlets), rendered with its pinned images.
+# Deviations: rootful (system scope) instead of rootless; the ujust helper hints are replaced by plain systemctl commands; the
+# images, ports, volumes and network are unchanged. Shipped but OFF: no [Install] section, nothing is enabled in the image.
+[Unit]
+Description=Datastore pod: PostgreSQL (disk), Valkey (memory), SeaweedFS (S3-compatible object store)
+Wants=network-online.target
+After=network-online.target
+
+[Pod]
+PodName=datastore
+HostName=datastore
+NetworkAlias=pgsql
+NetworkAlias=postgresql
+NetworkAlias=valkey
+NetworkAlias=seaweedfs
+Network=lakehouse.network
+
+# Loopback only, nothing is published on the LAN
+PublishPort=127.0.0.1:5432:5432
+PublishPort=127.0.0.1:6379:6379
+PublishPort=127.0.0.1:8333:8333
+PublishPort=127.0.0.1:9333:9333
+# 8889 on the host, 8888 inside: the filer's usual port is often taken by a notebook server. Other containers reach it on 8888
+# through the `seaweedfs` network alias.
+PublishPort=127.0.0.1:8889:8888
+
+# No [Install] section: nothing starts on boot or login. Start it with
+#   sudo systemctl start datastore-pod   (stop: sudo systemctl stop datastore-pod)
+# Create the secrets first (see the README): postgresql-password, valkey-password, seaweedfs-s3-config.
