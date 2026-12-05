@@ -28,12 +28,13 @@ check "the Cockpit web service Quadlet of the base is there" "test -f /usr/share
 check "the Cockpit unit of the base is there" "test -f /usr/lib/systemd/system/cockpit.service"
 # the datastore Quadlets (shipped off): all files are there, nothing is enabled, and Podman's generator accepts them and produces the pod units
 q=/usr/share/containers/systemd
-for f in datastore.pod kafka.pod postgresql.container valkey.container seaweedfs.container kafka.container lakehouse.network \
+for f in datastore.pod kafka.pod postgresql.container valkey.container seaweedfs.container kafka.container traefik.container gluetun.container lakehouse.network \
 	postgresql-data.volume valkey-data.volume seaweed-data.volume kafka-data.volume; do
 	check "datastore Quadlet $f is installed" "test -s $q/$f"
 done
-check "no datastore Quadlet has an [Install] section" "! grep -l '^\\[Install\\]' $q/datastore.pod $q/kafka.pod $q/*.container"
-check "the Podman generator accepts the datastore Quadlets and makes both pod units" "out=\$(QUADLET_UNIT_DIRS=$q /usr/lib/systemd/system-generators/podman-system-generator --dryrun) && grep -qx -e '---datastore-pod.service---' <<<\"\$out\" && grep -qx -e '---kafka-pod.service---' <<<\"\$out\""
+check "no datastore Quadlet has an [Install] section" "! grep -l '^\\[Install\\]' $q/*.pod $q/*.container"
+check "the Podman generator accepts the datastore Quadlets and makes the pod, traefik and gluetun units" "out=\$(QUADLET_UNIT_DIRS=$q /usr/lib/systemd/system-generators/podman-system-generator --dryrun) && grep -qx -e '---datastore-pod.service---' <<<\"\$out\" && grep -qx -e '---kafka-pod.service---' <<<\"\$out\" && grep -qx -e '---traefik.service---' <<<\"\$out\" && grep -qx -e '---gluetun.service---' <<<\"\$out\""
+check "the tmpfiles.d file for the Quadlet host directories is installed" "test -s /usr/lib/tmpfiles.d/octarine-server.conf"
 check "an image build leaves /boot empty" "test -z \"\$(ls -A /boot)\""
 check "the update staging of the base is on" "grep -q '^AutomaticUpdatePolicy=stage' /etc/rpm-ostreed.conf"
 

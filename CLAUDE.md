@@ -56,6 +56,12 @@ disclaimer, last; its `### Fork it` heading is linked from `AGENTS.md`). America
   mounted as a file); Kafka needs none (plaintext, loopback). The README gives the root commands to create them. Widening to the LAN
   is a deliberate copy of a unit to `/etc/containers/systemd/` with changed `PublishPort=` lines. `smoke.sh` checks the files exist,
   no `[Install]` section, and that `podman-system-generator --dryrun` (with `QUADLET_UNIT_DIRS`) yields both pod units.
+- Traefik and Gluetun Quadlets (Kevin, 2026-12-04): `traefik.container` and `gluetun.container` next to the datastore ones, same rules (OFF,
+  no `[Install]`, pinned tag and digest, no `AutoUpdate=`, loopback `PublishPort`s, nothing secret shipped); units `traefik.service`,
+  `gluetun.service`. Traefik: static flags in `Exec=` (entrypoints web/websecure, file provider on `/etc/traefik/dynamic`, ping), no
+  dashboard or API, NO container-socket provider (opt-in, security caveat in the unit header), no ACME. Gluetun: `NET_ADMIN`, `/dev/net/tun`,
+  `EnvironmentFile=/etc/gluetun/gluetun.env` (owner-created, root-only; a missing file makes the start fail plainly), control server on
+  container loopback and not published. `usr/lib/tmpfiles.d/octarine-server.conf` creates the two empty host directories at boot.
 - `Justfile`: `just build`, `just rechunk`, `just check` (Just format, `bash -n`, shellcheck, py_compile), `just test`, `just install-hooks`.
 - `.github/workflows/`: `test.yml` (jobs `test`, `secrets`, `zizmor` on every push except main), `build.yml` (jobs `plan`, `build_push`,
   `sign`, `result` named `Build and push image`), `require-testing-branch.yml`. `.github/actions/`: `setup-tool` (pinned cosign or just, one
