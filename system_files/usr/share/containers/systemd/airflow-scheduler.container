@@ -1,0 +1,58 @@
+# Origin: the author's lakehouse stack (podman/quadlets, same author), adapted to a system (root) Quadlet.
+# Deviations: rootful instead of rootless; no pods (one container per service, aliases on the lakehouse network); endpoints and bind
+# address from stack.env; the image is built by this repository (images/, ghcr.io/redcodeworks/octarine-server-*, signed, floating
+# :latest because it is our own); the init steps are Quadlets. Shipped but OFF: no [Install] section.
+# Start: sudo systemctl start airflow-scheduler
+[Unit]
+Description=Airflow scheduler (decides what runs; LocalExecutor, tasks are its subprocesses)
+After=airflow-apiserver.service
+
+[Container]
+ContainerName=airflow-scheduler
+Image=ghcr.io/redcodeworks/octarine-server-airflow:latest
+Network=lakehouse.network
+Environment=AIRFLOW__CORE__EXECUTOR=LocalExecutor
+# Airflow 3 defaults to SimpleAuthManager, which has no user database and no working `airflow users` CLI; FAB provides real accounts.
+Environment=AIRFLOW__CORE__AUTH_MANAGER=airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+Environment=AIRFLOW__CORE__LOAD_EXAMPLES=false
+Environment=AIRFLOW__CORE__DAGS_FOLDER=/opt/airflow/dags
+Environment=AIRFLOW__CORE__EXECUTION_API_SERVER_URL=${AIRFLOW_API_URL}/execution/
+Environment=LAKEHOUSE_HOME=/opt/lakehouse
+Environment=ICEBERG_CATALOG_URI=${LAKEKEEPER_URL}/catalog
+Environment=TRINO_HOST=${TRINO_HOST}
+Environment=TRINO_PORT=${TRINO_PORT}
+Environment=DBT_HOST=${TRINO_HOST}
+Environment=KAFKA_BOOTSTRAP=${KAFKA_BOOTSTRAP}
+Environment=POSTGRES_HOST=${POSTGRES_HOST}
+Environment=POSTGRES_PORT=${POSTGRES_PORT}
+Secret=airflow-db-password,type=env,target=AIRFLOW_DB_PASSWORD
+Secret=airflow-fernet-key,type=env,target=AIRFLOW__CORE__FERNET_KEY
+Secret=airflow-secret-key,type=env,target=AIRFLOW__API__SECRET_KEY
+Secret=airflow-jwt-secret,type=env,target=AIRFLOW__API_AUTH__JWT_SECRET
+# Your project code, mounted so an edit takes effect on restart: /var/lib/lakehouse/{dags,pipelines,jobs,dbt} (created empty at boot).
+Volume=/var/lib/lakehouse/dags:/opt/airflow/dags:ro,z
+Volume=/var/lib/lakehouse/pipelines:/opt/lakehouse/pipelines:ro,z
+Volume=/var/lib/lakehouse/jobs:/opt/lakehouse/jobs:ro,z
+Volume=/var/lib/lakehouse/dbt:/opt/lakehouse/dbt:ro,z
+Volume=airflow-logs.volume:/opt/airflow/logs:U
+Entrypoint=/bin/bash
+# Tasks run from this container, so their object-store settings live here.
+Environment=S3_ENDPOINT=${S3_ENDPOINT}
+Secret=s3-access-key,type=env,target=AWS_ACCESS_KEY_ID
+Secret=s3-secret-key,type=env,target=AWS_SECRET_ACCESS_KEY
+Exec=-c "export AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:$${AIRFLOW_DB_PASSWORD}@$${POSTGRES_HOST}:$${POSTGRES_PORT}/airflow; exec airflow scheduler"
+
+HealthCmd=airflow jobs check --job-type SchedulerJob --local
+HealthInterval=15s
+HealthRetries=12
+HealthStartPeriod=60s
+
+NoNewPrivileges=true
+
+[Service]
+EnvironmentFile=/usr/share/octarine-server/stack.defaults
+EnvironmentFile=-/etc/octarine-server/stack.env
+Restart=always
+TimeoutStartSec=600
+
+# No [Install] section.

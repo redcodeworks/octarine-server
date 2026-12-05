@@ -1,0 +1,29 @@
+# Airflow with the lakehouse's task dependencies in isolated virtualenvs. Build context: this directory (images/airflow).
+# Derived from the author's lakehouse stack (containers/airflow), without the project's DAGs, pipelines, jobs and dbt models: those are
+# yours and are mounted at run time (see the airflow Quadlets).
+#
+# dbt and dlt are NOT installed into Airflow's own environment: Airflow pins most of the Python ecosystem through its constraints file
+# and dbt-core and dlt pin overlapping ranges of the same packages. Each set gets its own venv and the DAG calls the interpreters
+# directly (/opt/venvs/dbt, /opt/venvs/dlt). The lock files were resolved for Python 3.11, hence the python3.11 tag.
+FROM docker.io/apache/airflow:3.3.1-python3.11
+
+USER root
+# dbt shells out to git for package resolution
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git \
+ && rm -rf /var/lib/apt/lists/*
+# /opt is root-owned in the base image, so the venv root is created and handed over before dropping privileges
+RUN mkdir -p /opt/venvs /opt/lakehouse && chown -R airflow: /opt/venvs /opt/lakehouse
+USER airflow
+
+COPY --chown=airflow:0 requirements-dlt.txt /tmp/requirements-dlt.txt
+RUN python -m venv /opt/venvs/dlt \
+ && /opt/venvs/dlt/bin/pip install --no-cache-dir -q -r /tmp/requirements-dlt.txt \
+ && rm /tmp/requirements-dlt.txt
+
+COPY --chown=airflow:0 requirements-dbt.txt /tmp/requirements-dbt.txt
+RUN python -m venv /opt/venvs/dbt \
+ && /opt/venvs/dbt/bin/pip install --no-cache-dir -q -r /tmp/requirements-dbt.txt \
+ && rm /tmp/requirements-dbt.txt
+
+ENV LAKEHOUSE_HOME=/opt/lakehouse

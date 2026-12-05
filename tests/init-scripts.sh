@@ -27,4 +27,6 @@ assert_fails "Trino config without a secret fails" env -i PATH="${PATH}" CONF_DI
 assert_fails "no config is written without a secret" test -e "${tmp}/none"
 assert_fails "init-lakekeeper without S3 keys fails" env -i PATH="${PATH}" LAKEKEEPER_URL=x S3_ENDPOINT=x sh "${d}/init-lakekeeper.sh"
 assert_fails "init-postgres without a role password fails" env -i PATH="${PATH}" ROLE=r DB=d POSTGRES_HOST=x POSTGRES_PORT=1 PGPASSWORD=p sh "${d}/init-postgres.sh"
+assert_fails "init-airflow without its secrets fails" env -i PATH="${PATH}" POSTGRES_HOST=x POSTGRES_PORT=1 bash "${d}/init-airflow.sh"
+assert_fails "init-superset without its secrets fails" env -i PATH="${PATH}" TRINO_HOST=x TRINO_PORT=1 bash "${d}/init-superset.sh"
 finish

@@ -87,6 +87,26 @@ disclaimer, last; its `### Fork it` heading is linked from `AGENTS.md`). America
   inside `seaweedfs-s3-config` must be the same one). Dropped from the author's scripts: AWS/Azure backends, extra demo catalogs,
   `update-warehouse-credentials` (rerun by hand if the S3 keys rotate). Tests: `tests/init-scripts.sh`. The tags of lakekeeper and trino are
   pinned without digests (marked `DIGEST PENDING` in the units) until a verified digest is added.
+- Airflow, Kafka Connect, Superset (Kevin, 2026-12-04; from the author's private lakehouse repo, scrubbed): containers `airflow-apiserver`
+  (alias `airflow`, 8085), `airflow-scheduler` (LocalExecutor), `airflow-dag-processor`, `connect` (Debezium plus the Iceberg sink, 8083),
+  `superset` (8088); volumes `airflow-logs`, `superset-home`. Custom images: built by `.github/workflows/build-images.yml` from
+  `images/{airflow,connect,superset}/` (Containerfiles derived from the author's; the airflow image has no project code: DAGs, pipelines,
+  jobs and dbt models are the owner's, mounted from `/var/lib/lakehouse/*`, created empty by tmpfiles), pushed as
+  `ghcr.io/redcodeworks/octarine-server-<name>`. Tag scheme: `testing-<sha7>`/`latest-<sha7>` immutable (pushed by the build job),
+  moving `testing` (testing branch) and `latest` (main) moved by the sign job (environment `signing`, same key, `sign-images` action) only
+  after signing; the units use `:latest` (floating on purpose: our own images). The workflow runs when `images/**` changes or by hand,
+  not daily (bases pinned by tag; digests of the four upstream bases are still to be added). Packages must be made public once in
+  GitHub (package settings, not possible from the workflow). `01-signature-policy.sh` adds a sigstore rule for each of these names
+  (`SERVICE_IMAGE_SUFFIXES`, default `airflow connect superset`). The author's `ExecStartPre` migrations and `docker-init.sh || true` became
+  `init-airflow` and `init-superset` oneshots (scripts `init-airflow.sh`, `init-superset.sh`; superset also registers the Trino
+  connections `Iceberg Lakehouse` and `PostgreSQL`) behind `init-postgres-airflow` and `init-postgres-superset` (same generic
+  `init-postgres.sh`). The database URL of Airflow is assembled inside the container from `AIRFLOW_DB_PASSWORD` and `POSTGRES_HOST/PORT`
+  (so no derived `airflow-db-url` secret, and a remote PostgreSQL works): in `Exec=` a variable that the CONTAINER shell must expand is
+  written `$${VAR}` (systemd collapses `$$`), a `${VAR}` is expanded by systemd from the stack files. The author's `app-pg-url` (the
+  owner's application database) is not shipped; add a drop-in with the secret if your DAGs need it. Superset reads `/usr/share/octarine-server/superset/superset_config.py`
+  (environment and secrets only). Secrets: `airflow-db-password`, `airflow-fernet-key` (base64 of 32 bytes), `airflow-secret-key`,
+  `airflow-jwt-secret`, `airflow-admin-password`, `s3-access-key`/`s3-secret-key` (scheduler, connect), `superset-db-password`,
+  `superset-secret-key`, `superset-admin-password`, `valkey-password`.
 - Spark and Hadoop (Kevin, 2026-12-04): Quadlets only, NO packages, tarballs or JDK in the image (a host that never runs them carries nothing;
   `smoke.sh` fails if `java`, `spark-submit` or `hdfs` or a java/spark/hadoop RPM is present). Images `docker.io/apache/spark:4.1.4` and
   `docker.io/apache/hadoop:3.4.3`, pinned by tag AND digest, never `Pull=` (smoke fails on any `Pull=` line): Podman's default

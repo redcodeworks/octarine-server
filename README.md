@@ -19,7 +19,7 @@ run it.
 ## What this is for
 
 This image is the home of the author's open-source lakehouse stack: PostgreSQL, Valkey, SeaweedFS (S3-compatible storage), Kafka,
-Lakekeeper (Iceberg catalog), Trino (SQL engine) and pgAdmin, with Traefik and Gluetun in front, all as Podman services. **Every service is opt-in and off**: the image enables and starts
+Lakekeeper (Iceberg catalog), Trino (SQL engine), Spark, Hadoop (HDFS), Airflow, Kafka Connect, Superset and pgAdmin, with Traefik and Gluetun in front, all as Podman services. **Every service is opt-in and off**: the image enables and starts
 nothing. Each service is its own container, so a host runs exactly the ones you choose. By default every port is bound to `127.0.0.1`
 only, so nothing is reachable from the network until you decide so.
 
@@ -37,6 +37,9 @@ automatic update staging. Tailscale is installed but disabled; enable it with `s
 | Trino (`trino`) | 8080 |
 | Spark master / worker (`spark-master`, `spark-worker`): RPC, web UIs | 7077; 8082, 8084 |
 | HDFS namenode / datanode (`hadoop-namenode`, `hadoop-datanode`): RPC, web UIs | 8020; 9870, 9864 |
+| Airflow (`airflow-apiserver`, `airflow-scheduler`, `airflow-dag-processor`) | 8085 |
+| Kafka Connect (`connect`) | 8083 |
+| Superset (`superset`) | 8088 |
 | pgAdmin (`pgadmin`) | 9876 |
 | Traefik (`traefik`) | 80, 443 |
 
@@ -76,6 +79,15 @@ sudo systemctl start trino                                 # runs init-trino-con
 ```
 
 `init-lakekeeper` registers the warehouse `lakehouse` and the namespaces `default`, `bronze`, `silver`, `gold` and `bi`.
+Airflow, Kafka Connect and Superset run from three images that this repository builds and signs
+(`ghcr.io/redcodeworks/octarine-server-airflow`, `-connect`, `-superset`; tag `latest`). Airflow runs your own code from
+`/var/lib/lakehouse/{dags,pipelines,jobs,dbt}` (empty directories, mounted read-only). Start Airflow with
+`sudo systemctl start airflow-apiserver airflow-scheduler airflow-dag-processor`, Connect with `sudo systemctl start connect`, Superset
+with `sudo systemctl start superset`; each first runs its init unit (`init-postgres-airflow` and `init-airflow`,
+`init-postgres-superset` and `init-superset`), which creates the PostgreSQL role, migrates the schema and creates the `admin` user with
+the password from its secret (`airflow-admin-password`, `superset-admin-password`). The Superset init also registers the Trino
+connections `Iceberg Lakehouse` and `PostgreSQL`.
+
 Spark (standalone master and worker, Spark 4 on Java 21) and HDFS (namenode and datanode, no YARN) are plain containers:
 `sudo systemctl start spark-master spark-worker` and `sudo systemctl start hadoop-namenode hadoop-datanode`. The image contains no Spark, Hadoop or
 Java; a container image is downloaded only when its service is started for the first time. HDFS data is best read from containers on

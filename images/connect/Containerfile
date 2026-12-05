@@ -1,0 +1,25 @@
+# Kafka Connect with Debezium's PostgreSQL source and Iceberg's sink, so the CDC path ends in a table, not a topic. Build context: this
+# directory (images/connect). Derived from the author's lakehouse stack (containers/connect).
+#
+# Apache publishes `iceberg-kafka-connect` on Maven Central as a thin jar only, so the plugin directory is assembled: pom.xml lists the
+# coordinates and Maven resolves the rest.
+FROM docker.io/library/maven:3.9-eclipse-temurin-17 AS deps
+
+# ICEBERG_VERSION is the sink; the base image below pins the Connect runtime it has to load into.
+ARG ICEBERG_VERSION=1.11.0
+
+WORKDIR /build
+COPY pom.xml .
+
+# includeScope=runtime keeps Kafka's own connect-api and kafka-clients out: the worker already has them, and a second copy inside a
+# plugin directory is how a connector ends up throwing ClassCastException on classes that look identical.
+RUN mvn -B -q -Diceberg.version="${ICEBERG_VERSION}" \
+      dependency:copy-dependencies \
+      -DoutputDirectory=/plugins/iceberg-sink \
+      -DincludeScope=runtime
+
+FROM docker.io/debezium/connect:3.0.0.Final
+
+# One directory per connector under /kafka/connect: the worker gives each its own classloader, which keeps the sink's Jackson from
+# fighting Debezium's.
+COPY --from=deps /plugins/iceberg-sink /kafka/connect/iceberg-sink
