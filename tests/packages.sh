@@ -10,6 +10,10 @@ chmod +x "${tmp}/bin/dnf" "${tmp}/bin/rpm"
 run() { PATH="${tmp}/bin:${PATH}" PACKAGE_LIST="$1" bash "${root}/build_files/04-packages.sh"; }
 
 assert_ok "the repository's own list is accepted" run "${root}/packages/packages.txt"
+assert_eq "the repository installs just, for ujust" "-y install --setopt=install_weak_deps=False just" "$(cat "${tmp}/dnf.log")"
+rm -f "${tmp}/dnf.log"
+printf '# nothing\n\n' >"${tmp}/empty.txt"
+assert_ok "an empty list is accepted" run "${tmp}/empty.txt"
 assert_fails "an empty list does not call dnf" test -e "${tmp}/dnf.log"
 
 printf '# comment\n\nhtop   # trailing comment\n  \nnmap\n' >"${tmp}/list.txt"

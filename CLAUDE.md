@@ -107,6 +107,26 @@ disclaimer, last; its `### Fork it` heading is linked from `AGENTS.md`). America
   (environment and secrets only). Secrets: `airflow-db-password`, `airflow-fernet-key` (base64 of 32 bytes), `airflow-secret-key`,
   `airflow-jwt-secret`, `airflow-admin-password`, `s3-access-key`/`s3-secret-key` (scheduler, connect), `superset-db-password`,
   `superset-secret-key`, `superset-admin-password`, `valkey-password`.
+- ujust control (Kevin, 2026-12-04): ucore-hci ships neither `just` nor `ujust`, so the image installs `just` from the Fedora repos
+  (`packages/packages.txt`, the only package) and ships the smallest equivalent of Universal Blue's wrapper: `/usr/bin/ujust` runs
+  `just --justfile /usr/share/octarine-server/justfile --working-directory /`. The justfile has thin recipes (`start stop restart status
+  enable disable secrets list`, group `Stack`, one comment line each, `[positional-arguments]` with `*args`, `--help` prints the usage) that all
+  call `/usr/libexec/octarine-server/stack.sh`, where the model lives: `units_of` (service -> units in start order, init units included),
+  `services_of_group` (datastore, kafka, lakehouse, spark-hadoop, proxy), `secrets_of` (service -> secrets). With no name a verb acts on
+  `SERVICES` (stack.defaults then stack.env); an empty `SERVICES` is an error for start/stop (`secrets` then covers every service).
+  Root verbs re-exec through `sudo` once. A failed unit is reported with its retry command, the rest still run, the exit status is
+  non-zero (SKILL ujust-recipes, section 4); no menus (every verb takes its names on the command line). `enable` writes one drop-in
+  `/etc/systemd/system/multi-user.target.d/octarine-server.conf` with `Wants=` for the units (the Quadlet units have no `[Install]`;
+  `disable` removes it), so nothing is enabled unless the owner asks. `secrets` creates only MISSING secrets with random values (24
+  alphanumerics, the Fernet key url-safe base64 of 32 bytes, the S3 pair created together and `seaweedfs-s3-config` derived from it so
+  they agree), values go through stdin of `podman secret create` and are never printed or on a command line; `--import NAME [--file F]
+  [--replace]` takes a value from stdin or a file so one host's secret can be piped to another (an unknown name is refused);
+  `--list` shows present/MISSING. `tests/stack.sh` runs the real script against a fake `systemctl` and `podman` (order, SERVICES,
+  failure reporting, the drop-in, secrets once, no value in output or arguments, import). Smoke checks `ujust --list` on the image.
+  The skill and this repo agree on conventions; the one deviation: the skill's octarine-os helper `menu.sh` is not shipped (no menus).
+- Branding (Kevin, 2026-12-04): same logo as octarine-os for now (`assets/logo/octarine-logo-{dark,light,neutral}-512.png`, repo-only,
+  not shipped in the image), same centered dark/light `<picture>` header in the README and the credit line (recolored Fedora
+  Silverblue logo; Fedora trademarks of Red Hat, Inc.). The image name, `PRETTY_NAME` and every ghcr path stay `octarine-server`.
 - Spark and Hadoop (Kevin, 2026-12-04): Quadlets only, NO packages, tarballs or JDK in the image (a host that never runs them carries nothing;
   `smoke.sh` fails if `java`, `spark-submit` or `hdfs` or a java/spark/hadoop RPM is present). Images `docker.io/apache/spark:4.1.4` and
   `docker.io/apache/hadoop:3.4.3`, pinned by tag AND digest, never `Pull=` (smoke fails on any `Pull=` line): Podman's default

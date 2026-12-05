@@ -1,0 +1,3 @@
+#!/usr/bin/bash
+# Recipes of the octarine-server stack (start, stop, status, secrets ...). Needs the `just` package.
+exec /usr/bin/just --justfile /usr/share/octarine-server/justfile --working-directory / "$@"

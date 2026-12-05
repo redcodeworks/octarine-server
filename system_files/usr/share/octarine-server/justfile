@@ -1,0 +1,62 @@
+# `ujust`: control of the lakehouse stack on this host. Every recipe calls /usr/libexec/octarine-server/stack.sh, where the service model
+# lives (services, groups, start order, secrets). Nothing here starts anything at boot. `ujust <recipe> --help` explains a recipe.
+stack := "/usr/libexec/octarine-server/stack.sh"
+
+[private]
+default:
+    @just --justfile {{ justfile() }} --list
+
+# Start services in dependency order (no name: this host's SERVICES)
+[group('Stack')]
+[positional-arguments]
+start *args:
+    #!/usr/bin/env bash
+    exec {{ stack }} start "$@"
+
+# Stop services in reverse order, data stays (no name: this host's SERVICES)
+[group('Stack')]
+[positional-arguments]
+stop *args:
+    #!/usr/bin/env bash
+    exec {{ stack }} stop "$@"
+
+# Stop, then start services (no name: this host's SERVICES)
+[group('Stack')]
+[positional-arguments]
+restart *args:
+    #!/usr/bin/env bash
+    exec {{ stack }} restart "$@"
+
+# Show which units of the services are active
+[group('Stack')]
+[positional-arguments]
+status *args:
+    #!/usr/bin/env bash
+    exec {{ stack }} status "$@"
+
+# Start the services at every boot (opt-in, off by default)
+[group('Stack')]
+[positional-arguments]
+enable *args:
+    #!/usr/bin/env bash
+    exec {{ stack }} enable "$@"
+
+# Undo enable: no service starts at boot any more
+[group('Stack')]
+[positional-arguments]
+disable *args:
+    #!/usr/bin/env bash
+    exec {{ stack }} disable "$@"
+
+# Create missing Podman secrets with random values, or import one
+[group('Stack')]
+[positional-arguments]
+secrets *args:
+    #!/usr/bin/env bash
+    exec {{ stack }} secrets "$@"
+
+# List the services, the groups and the SERVICES of this host
+[group('Stack')]
+list:
+    #!/usr/bin/env bash
+    exec {{ stack }} list
