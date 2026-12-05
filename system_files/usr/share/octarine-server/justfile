@@ -60,3 +60,10 @@ secrets *args:
 list:
     #!/usr/bin/env bash
     exec {{ stack }} list
+
+# Run dbt now, or schedule it (run | schedule on|off|status)
+[group('Stack')]
+[positional-arguments]
+dbt *args:
+    #!/usr/bin/env bash
+    exec {{ stack }} dbt "$@"

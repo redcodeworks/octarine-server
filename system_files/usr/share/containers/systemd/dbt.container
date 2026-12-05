@@ -1,0 +1,30 @@
+# Origin: the author's lakehouse stack (podman/systemd/lakehouse-transform.service, same author), as a Quadlet. Shipped but OFF: no
+# [Install] section; a batch job, not a daemon.
+# Run now: `ujust dbt run` (or sudo systemctl start dbt). On a schedule: `ujust dbt schedule on` (see dbt.timer). The dbt project and its
+# profiles.yml are yours: put them in /var/lib/lakehouse/dbt (mounted at /dbt, read-write: dbt writes target/ and logs/ there).
+# Trino is reached through TRINO_HOST and TRINO_PORT from stack.env (After= only, it may be on another host).
+[Unit]
+Description=dbt build against the owner's project (batch job)
+After=trino.service
+
+[Container]
+ContainerName=dbt
+Image=ghcr.io/redcodeworks/octarine-server-dbt:latest
+Network=lakehouse.network
+
+Volume=/var/lib/lakehouse/dbt:/dbt:z
+Volume=/usr/libexec/octarine-server:/scripts:ro
+Entrypoint=/bin/sh
+Exec=/scripts/dbt-build.sh build
+
+Environment=DBT_HOST=${TRINO_HOST}
+Environment=DBT_PORT=${TRINO_PORT}
+
+[Service]
+EnvironmentFile=/usr/share/octarine-server/stack.defaults
+EnvironmentFile=-/etc/octarine-server/stack.env
+Type=oneshot
+MemoryMax=${MEMORY_MAX_DBT}
+TimeoutStartSec=1800
+
+# No [Install] section.

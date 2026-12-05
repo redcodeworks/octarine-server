@@ -25,8 +25,8 @@ esac
 E2
 chmod +x "${tmp}/bin/systemctl" "${tmp}/bin/podman"
 run() { STACK_TEST=1 STACK_SYSTEMCTL="${tmp}/bin/systemctl" STACK_PODMAN="${tmp}/bin/podman" STACK_DEFAULTS="${root}/system_files/usr/share/octarine-server/stack.defaults" \
-	STACK_ENV="${tmp}/stack.env" STACK_BOOT_DROPIN="${tmp}/boot/octarine-server.conf" bash "${stack}" "$@"; }
-reset() { rm -f "${tmp}/systemctl.log" "${tmp}/podman.log" "${tmp}/stack.env"; rm -rf "${tmp:?}/boot" "${tmp:?}/secrets"; mkdir -p "${tmp}/secrets"; }
+	STACK_ENV="${tmp}/stack.env" STACK_BOOT_DROPIN="${tmp}/boot/octarine-server.conf" STACK_TIMER_DROPIN="${tmp}/timer/schedule.conf" STACK_TIMER_WANTS="${tmp}/timers/dbt.conf" bash "${stack}" "$@"; }
+reset() { rm -f "${tmp}/systemctl.log" "${tmp}/podman.log" "${tmp}/stack.env"; rm -rf "${tmp:?}/timer" "${tmp:?}/timers" "${tmp:?}/boot" "${tmp:?}/secrets"; mkdir -p "${tmp}/secrets"; }
 
 # start in dependency order, groups expanded
 reset
@@ -102,4 +102,28 @@ assert_eq "the value is replaced" "other" "$(<"${tmp}/secrets/postgresql-passwor
 assert_fails "an unknown secret name is refused" bash -c "$(declare -f run); tmp='${tmp}'; stack='${stack}'; root='${root}'; printf x | run secrets --import typo"
 out=$(run secrets --list postgresql 2>&1)
 assert_ok "--list shows what is there and what is missing" grep -q 'postgresql-password.*present' <<<"${out}"
+
+# dbt: a batch job, run now or on the DBT_SCHEDULE of stack.env
+reset
+assert_ok "dbt run starts the oneshot" run dbt run
+assert_ok "dbt run started dbt.service" grep -q '^start dbt.service$' "${tmp}/systemctl.log"
+reset
+assert_ok "dbt is a service" run start dbt
+assert_eq "starting the service runs the oneshot" "start dbt.service" "$(paste -sd'|' "${tmp}/systemctl.log")"
+reset
+echo "DBT_SCHEDULE='*-*-* 03:00:00'" >"${tmp}/stack.env"
+assert_ok "schedule on" run dbt schedule on
+assert_ok "the timer drop-in resets and sets OnCalendar from stack.env" grep -qx 'OnCalendar=\*-\*-\* 03:00:00' "${tmp}/timer/schedule.conf"
+assert_eq "the old OnCalendar is reset first" "OnCalendar=" "$(sed -n 2p "${tmp}/timer/schedule.conf")"
+assert_ok "the timer comes back after a reboot" grep -q '^Wants=dbt.timer$' "${tmp}/timers/dbt.conf"
+assert_ok "the timer was started" grep -q '^start dbt.timer$' "${tmp}/systemctl.log"
+assert_ok "status works" run dbt schedule status
+assert_ok "schedule off" run dbt schedule off
+assert_fails "the drop-ins are gone" test -e "${tmp}/timer/schedule.conf" -o -e "${tmp}/timers/dbt.conf"
+assert_ok "the timer was stopped" grep -q '^stop dbt.timer$' "${tmp}/systemctl.log"
+reset
+assert_ok "the default schedule is hourly" run dbt schedule on
+assert_ok "default is hourly" grep -qx 'OnCalendar=hourly' "${tmp}/timer/schedule.conf"
+assert_fails "an unknown dbt command is refused" run dbt nonsense
+assert_fails "an unknown schedule action is refused" run dbt schedule maybe
 finish

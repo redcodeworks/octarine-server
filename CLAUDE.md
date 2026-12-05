@@ -135,6 +135,19 @@ disclaimer, last; its `### Fork it` heading is linked from `AGENTS.md`). America
 - Branding (Kevin, 2026-12-04): same logo as octarine-os for now (`assets/logo/octarine-logo-{dark,light,neutral}-512.png`, repo-only,
   not shipped in the image), same centered dark/light `<picture>` header in the README and the credit line (recolored Fedora
   Silverblue logo; Fedora trademarks of Red Hat, Inc.). The image name, `PRETTY_NAME` and every ghcr path stay `octarine-server`.
+- dbt (Kevin, 2026-12-04): a batch job, not a service. `images/dbt/` (the author's dbt image, `python:3.11-slim` pinned by tag and digest,
+  hash-locked requirements, no project inside; published as `octarine-server-dbt`, in the `build-images.yml` matrix and in
+  `SERVICE_IMAGE_SUFFIXES`). `dbt.container` is `Type=oneshot` (no `[Install]`), image `:latest`, mounts the owner's project from
+  `/var/lib/lakehouse/dbt` at `/dbt` read-write (`DBT_PROFILES_DIR=/dbt` from the image; the profile reads `DBT_HOST`/`DBT_PORT`, which the
+  unit sets from `TRINO_HOST`/`TRINO_PORT`), runs `dbt-build.sh build` (waits up to three minutes for Trino to report `starting:false`,
+  then `dbt build`, which also runs the tests), `After=trino.service` only, `TimeoutStartSec=1800`, `MEMORY_MAX_DBT`. `dbt.timer`
+  (`usr/lib/systemd/system/`, no `[Install]`, default `OnCalendar=hourly`, `Persistent=true`, `RandomizedDelaySec=120`) is activated only
+  by `ujust dbt schedule on`, which writes two drop-ins: `dbt.timer.d/schedule.conf` (resets and sets `OnCalendar` from `DBT_SCHEDULE`,
+  because a timer cannot read an EnvironmentFile for it) and `timers.target.d/octarine-server-dbt.conf` (`Wants=dbt.timer`, so it
+  returns after a reboot); `off` removes both and stops the timer. `ujust dbt run` starts the oneshot and prints `Result` and the exit
+  status. dbt is the service `dbt` in its own group `batch` (not in `lakehouse`: starting that group must not run a transform on empty
+  tables). dlt/ingest stay in the Airflow image. Tested in `tests/stack.sh`; smoke checks the unit, the timer file (no `[Install]`, not
+  enabled) and the generated `dbt.service`.
 - Spark and Hadoop (Kevin, 2026-12-04): Quadlets only, NO packages, tarballs or JDK in the image (a host that never runs them carries nothing;
   `smoke.sh` fails if `java`, `spark-submit` or `hdfs` or a java/spark/hadoop RPM is present). Images `docker.io/apache/spark:4.1.4` and
   `docker.io/apache/hadoop:3.4.3`, pinned by tag AND digest, never `Pull=` (smoke fails on any `Pull=` line): Podman's default
