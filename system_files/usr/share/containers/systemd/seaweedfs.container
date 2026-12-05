@@ -35,6 +35,9 @@ HealthInterval=15s
 HealthRetries=6
 HealthStartPeriod=30s
 
+# The service counts as started only when the health check passes, so units ordered After= it (the init units) see a working server.
+Notify=healthy
+
 NoNewPrivileges=true
 
 # The all-in-one server did not stop within podman's default 10 s on SIGTERM and was SIGKILLed (a hard kill is the likeliest cause of any
