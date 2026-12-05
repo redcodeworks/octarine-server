@@ -4,11 +4,23 @@
 # Secrets s3-access-key and s3-secret-key arrive as environment variables from the unit.
 set -eu
 
-URL=http://lakekeeper:8181
+URL=${LAKEKEEPER_URL:?}
+S3_ENDPOINT=${S3_ENDPOINT:?}
 WAREHOUSE=lakehouse
 BUCKET=warehouse
 PROJECT_ID=00000000-0000-0000-0000-000000000000
 : "${S3_ACCESS_KEY:?secret s3-access-key is missing (ujust secrets)}" "${S3_SECRET_KEY:?secret s3-secret-key is missing (ujust secrets)}"
+
+# Lakekeeper may still be starting (or on another host): wait up to three minutes for its health endpoint.
+tries=0
+until curl -fsS "$URL/health" >/dev/null 2>&1; do
+	tries=$((tries + 1))
+	[ "$tries" -le 60 ] || {
+		echo "Lakekeeper at $URL does not answer" >&2
+		exit 1
+	}
+	sleep 3
+done
 
 # One-time server initialisation.
 if curl -fsS "$URL/management/v1/info" | grep -q '"bootstrapped":true'; then
@@ -26,7 +38,7 @@ else
   \"warehouse-name\": \"$WAREHOUSE\",
   \"project-id\": \"$PROJECT_ID\",
   \"storage-profile\": {\"type\": \"s3\", \"bucket\": \"$BUCKET\", \"key-prefix\": \"$WAREHOUSE\", \"region\": \"us-east-1\",
-    \"endpoint\": \"http://seaweedfs:8333\", \"path-style-access\": true, \"flavor\": \"s3-compat\", \"sts-enabled\": false},
+    \"endpoint\": \"$S3_ENDPOINT\", \"path-style-access\": true, \"flavor\": \"s3-compat\", \"sts-enabled\": false},
   \"storage-credential\": {\"type\": \"s3\", \"credential-type\": \"access-key\",
     \"aws-access-key-id\": \"$S3_ACCESS_KEY\", \"aws-secret-access-key\": \"$S3_SECRET_KEY\"}
 }" >/dev/null

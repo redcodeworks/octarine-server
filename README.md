@@ -18,8 +18,8 @@ run it.
 
 ## What this is for
 
-This image is the home of the author's open-source lakehouse stack: PostgreSQL, Valkey, SeaweedFS (S3-compatible storage), Kafka and
-pgAdmin, with Traefik and Gluetun in front, all as Podman services. **Every service is opt-in and off**: the image enables and starts
+This image is the home of the author's open-source lakehouse stack: PostgreSQL, Valkey, SeaweedFS (S3-compatible storage), Kafka,
+Lakekeeper (Iceberg catalog), Trino (SQL engine) and pgAdmin, with Traefik and Gluetun in front, all as Podman services. **Every service is opt-in and off**: the image enables and starts
 nothing. Each service is its own container, so a host runs exactly the ones you choose. By default every port is bound to `127.0.0.1`
 only, so nothing is reachable from the network until you decide so.
 
@@ -33,6 +33,8 @@ automatic update staging. Tailscale is installed but disabled; enable it with `s
 | Valkey (`valkey`) | 6379 |
 | SeaweedFS (`seaweedfs`): S3 / master / filer | 8333 / 9333 / 8889 |
 | Kafka (`kafka`) | 9092 |
+| Lakekeeper (`lakekeeper`), Iceberg REST catalog | 8181 |
+| Trino (`trino`) | 8080 |
 | pgAdmin (`pgadmin`) | 9876 |
 | Traefik (`traefik`) | 80, 443 |
 
@@ -44,8 +46,12 @@ Create the passwords once, as root (random values, never shown; an existing secr
 head -c 24 /dev/urandom | base64 | sudo podman secret create postgresql-password -
 head -c 24 /dev/urandom | base64 | sudo podman secret create valkey-password -
 head -c 24 /dev/urandom | base64 | sudo podman secret create pgadmin-password -
+head -c 24 /dev/urandom | base64 | sudo podman secret create lakekeeper-db-password -
+head -c 32 /dev/urandom | base64 | sudo podman secret create lakekeeper-encryption-key -
 ak=$(head -c 96 /dev/urandom | base64 -w0 | tr -d '/+=' | cut -c1-20)
 sk=$(head -c 96 /dev/urandom | base64 -w0 | tr -d '/+=' | cut -c1-40)
+printf %s "$ak" | sudo podman secret create s3-access-key -
+printf %s "$sk" | sudo podman secret create s3-secret-key -
 printf '{"identities":[{"name":"admin","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}\n' "$ak" "$sk" \
   | sudo podman secret create seaweedfs-s3-config -
 ```
@@ -57,6 +63,19 @@ Then start and stop services with systemd, one unit per service (the SeaweedFS k
 sudo systemctl start postgresql valkey seaweedfs kafka pgadmin
 sudo systemctl stop pgadmin kafka seaweedfs valkey postgresql
 ```
+
+The catalog and the query engine need small one-time init steps, which are units too (`Type=oneshot`, idempotent). Start in this order
+(each start waits until the service is healthy; the init units also wait for their dependency):
+
+```
+sudo systemctl start postgresql seaweedfs init-s3-bucket   # storage and the buckets warehouse and exchange
+sudo systemctl start lakekeeper init-lakekeeper            # runs init-postgres-lakekeeper and init-lakekeeper-migrate first
+sudo systemctl start trino                                 # runs init-trino-conf first (writes Trino's catalogs)
+```
+
+`init-lakekeeper` registers the warehouse `lakehouse` and the namespaces `default`, `bronze`, `silver`, `gold` and `bi`.
+`sudo systemctl restart init-trino-conf` rewrites Trino's configuration after a secret changed. The Lakekeeper init needs the
+PostgreSQL admin password (`postgresql-password`) on the host that runs Lakekeeper, because it creates Lakekeeper's role and database.
 
 To make a service start at boot, `sudo systemctl enable` it after a drop-in adds a `[Install]` section with
 `WantedBy=multi-user.target`. Data lives in Podman volumes on the server; they are not backed up by this image.

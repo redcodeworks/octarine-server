@@ -1,24 +1,28 @@
 #!/bin/sh
-# Create the login roles and empty databases of the lakehouse services in PostgreSQL. Idempotent: an existing role only gets its
-# password set again from the secret, an existing database is left alone. Each service migrates its own schema.
-# Runs in the postgres image on the lakehouse network. Secrets arrive as environment variables from the unit.
+# Create one login role and its empty database in PostgreSQL (wherever POSTGRES_HOST points). Idempotent: an existing role only gets its
+# password set again from the secret, an existing database is left alone. The service migrates its own schema.
+# Runs in the postgres image on the lakehouse network. The unit sets POSTGRES_HOST, POSTGRES_PORT, ROLE, DB, ROLE_PASSWORD and PGPASSWORD
+# (the admin password); the secrets arrive as environment variables.
 set -eu
 
-export PGHOST=pgsql PGUSER=postgres PGDATABASE=postgres
-# PGPASSWORD is set by the unit (secret postgresql-password).
+: "${ROLE:?}" "${DB:?}" "${POSTGRES_HOST:?}" "${POSTGRES_PORT:?}"
+: "${ROLE_PASSWORD:?secret of role ${ROLE} is missing (ujust secrets)}" "${PGPASSWORD:?secret postgresql-password is missing (ujust secrets)}"
+export PGHOST="$POSTGRES_HOST" PGPORT="$POSTGRES_PORT" PGUSER=postgres PGDATABASE=postgres
 
-ensure() { # role database password
-	role=$1 db=$2 pw=$3
-	[ -n "$pw" ] || {
-		echo "no password for role $role: create its secret first (ujust secrets)" >&2
+# PostgreSQL may be starting, or on another host that is still coming up: wait up to three minutes.
+tries=0
+until pg_isready -q; do
+	tries=$((tries + 1))
+	[ "$tries" -le 60 ] || {
+		echo "PostgreSQL at $PGHOST:$PGPORT does not answer" >&2
 		exit 1
 	}
-	psql -v ON_ERROR_STOP=1 -v pw="$pw" -q <<SQL
-SELECT 'CREATE ROLE $role LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '$role') \gexec
-ALTER ROLE $role LOGIN PASSWORD :'pw';
-SELECT 'CREATE DATABASE $db OWNER $role ENCODING ''UTF8''' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '$db') \gexec
-SQL
-	echo "role $role and database $db: ready"
-}
+	sleep 3
+done
 
-ensure lakekeeper lakekeeper "${LAKEKEEPER_DB_PASSWORD:-}"
+psql -v ON_ERROR_STOP=1 -v pw="$ROLE_PASSWORD" -q <<SQL
+SELECT 'CREATE ROLE $ROLE LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '$ROLE') \gexec
+ALTER ROLE $ROLE LOGIN PASSWORD :'pw';
+SELECT 'CREATE DATABASE $DB OWNER $ROLE ENCODING ''UTF8''' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '$DB') \gexec
+SQL
+echo "role $ROLE and database $DB: ready"

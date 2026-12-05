@@ -1,28 +1,32 @@
 # Origin: the author's lakehouse stack (podman/quadlets, same author), adapted to a system (root) Quadlet.
-# Deviations: rootful instead of rootless; secrets and host paths adapted (see README); the init steps are Quadlets here.
+# Deviations: rootful instead of rootless; no pods (one container per service, aliases on the lakehouse network); endpoints and bind
+# address come from stack.env; the init steps are Quadlets here.
 # Shipped but OFF: no [Install] section, nothing is enabled in the image.
 [Unit]
 Description=Lakekeeper (Iceberg REST catalog)
-# The database role must exist and the schema must be migrated: the server refuses an unmigrated database.
+# The schema must be migrated first: the server refuses an unmigrated database. The PostgreSQL itself may be on another host.
 Requires=init-lakekeeper-migrate.service
-After=init-lakekeeper-migrate.service
+After=init-lakekeeper-migrate.service postgresql.service
 
 [Container]
-Pod=catalog.pod
+Network=lakehouse.network
+NetworkAlias=lakekeeper
+PublishPort=${BIND_ADDRESS}:8181:8181
 ContainerName=lakekeeper
 # Exact tag. DIGEST PENDING: add @sha256:<digest> (skopeo inspect --raw docker://quay.io/lakekeeper/catalog:v0.13.1 | sha256sum). No AutoUpdate=.
 Image=quay.io/lakekeeper/catalog:v0.13.1
 
-Environment=LAKEKEEPER__PG_HOST_R=pgsql
-Environment=LAKEKEEPER__PG_HOST_W=pgsql
-Environment=LAKEKEEPER__PG_PORT=5432
+Environment=LAKEKEEPER__PG_HOST_R=${POSTGRES_HOST}
+Environment=LAKEKEEPER__PG_HOST_W=${POSTGRES_HOST}
+Environment=LAKEKEEPER__PG_PORT=${POSTGRES_PORT}
 Environment=LAKEKEEPER__PG_DATABASE=lakekeeper
 Environment=LAKEKEEPER__PG_USER=lakekeeper
 Secret=lakekeeper-db-password,type=env,target=LAKEKEEPER__PG_PASSWORD
 # Encrypts the S3 credentials Lakekeeper stores per warehouse. Losing or changing it makes them undecryptable.
 Secret=lakekeeper-encryption-key,type=env,target=LAKEKEEPER__PG_ENCRYPTION_KEY
-# Returned to clients as the catalog's base URI; `lakekeeper` is this pod's alias on the lakehouse network.
-Environment=LAKEKEEPER__BASE_URI=http://lakekeeper:8181
+# Returned to clients as the catalog's base URI: the alias `lakekeeper` for containers on this host; set LAKEKEEPER_URL in stack.env
+# to this host's address when other hosts use the catalog.
+Environment=LAKEKEEPER__BASE_URI=${LAKEKEEPER_URL}
 
 Exec=serve
 
@@ -36,7 +40,10 @@ Notify=healthy
 NoNewPrivileges=true
 
 [Service]
+# Endpoints and the bind address: shipped defaults first, then the owner's overrides (see /usr/share/octarine-server/stack.env.example).
+EnvironmentFile=/usr/share/octarine-server/stack.defaults
+EnvironmentFile=-/etc/octarine-server/stack.env
 Restart=always
 TimeoutStartSec=300
 
-# No [Install] section: pulled in by catalog-pod.service.
+# No [Install] section: nothing starts on boot.

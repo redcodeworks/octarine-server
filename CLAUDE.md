@@ -72,18 +72,21 @@ disclaimer, last; its `### Fork it` heading is linked from `AGENTS.md`). America
 - pgAdmin (Kevin, 2026-12-04): `pgadmin.container` (own container on the `lakehouse` network), image pinned by tag and
   digest, host port 9876, login `admin@example.com` (env, change by a copy in `/etc/containers/systemd/`), password from the secret
   `pgadmin-password`; no `servers.json` is shipped (credentials never in a file; the README says how to add the server by hand).
-- Lakekeeper and Trino (Kevin, 2026-12-04; from the author's lakehouse `podman/quadlets`, private repo, scrubbed): `catalog.pod` + `lakekeeper.container`
-  (8181), `trino.pod` + `trino.container` (8080), volumes `trino-data` and `trino-conf`. The author's init scripts became `Type=oneshot`
+- Lakekeeper and Trino (Kevin, 2026-12-04; from the author's lakehouse `podman/quadlets`, private repo, scrubbed): `lakekeeper.container`
+  (8181) and `trino.container` (8080), no pods, volumes `trino-data` and `trino-conf`. The author's init scripts became `Type=oneshot`
   Quadlets that run a small POSIX shell script from `system_files/usr/libexec/octarine-server/` (mounted read-only at `/scripts`), in the
-  image of the service they talk to (postgres, seaweedfs, trino for `curl`): `init-postgres` (roles; password from the secrets), `init-s3-bucket`
-  (`weed shell`), `init-lakekeeper-migrate` (`lakekeeper migrate`), `init-lakekeeper` (bootstrap, warehouse `lakehouse` on SeaweedFS,
-  namespaces), `init-trino-conf` (writes catalogs `iceberg`, `postgresql` into the `trino-conf` volume: Trino cannot read secrets from
-  the environment). Order is `Requires=`+`After=` between the units; long-running services use `Notify=healthy` (postgresql, seaweedfs,
-  lakekeeper, trino) so "started" means healthy, hence `systemctl start trino-pod` runs the whole chain. Secrets: `postgresql-password`,
-  `lakekeeper-db-password`, `lakekeeper-encryption-key`, `s3-access-key`, `s3-secret-key` (the pair inside `seaweedfs-s3-config` must be
-  the same one). Dropped from the author's scripts: AWS/Azure backends, extra demo catalogs, `update-warehouse-credentials` (rerun by
-  hand if the S3 keys rotate). The init scripts are tested in `tests/init-scripts.sh`. Image digests: the tags of lakekeeper and trino
-  were pinned without digests (marked `DIGEST PENDING` in the units) until a verified digest is added.
+  image of the service they talk to (postgres, seaweedfs, trino for `curl`): `init-postgres-lakekeeper` (role and database of Lakekeeper; one
+  generic `init-postgres.sh` driven by `ROLE`, `DB`, `ROLE_PASSWORD`, one unit per role; it needs the postgres admin password on the host
+  that runs the service, a deliberate trade so a dedicated postgres host needs no other service's password), `init-s3-bucket` (`weed shell`,
+  runs where SeaweedFS runs), `init-lakekeeper-migrate`, `init-lakekeeper` (bootstrap, warehouse `lakehouse` on `S3_ENDPOINT`, namespaces),
+  `init-trino-conf` (writes catalogs `iceberg`, `postgresql` into the `trino-conf` volume: Trino cannot read secrets from the environment).
+  Each init unit runs where the service it initializes runs and reaches its dependencies through the stack.env variables; scripts wait
+  up to three minutes for a dependency. `Requires=` only between a service and its own init units; cross-service order is `After=` plus the
+  start order in the docs/recipes. Long-running services use `Notify=healthy` (postgresql, seaweedfs, lakekeeper, trino) so "started" means
+  healthy. Secrets: `postgresql-password`, `lakekeeper-db-password`, `lakekeeper-encryption-key`, `s3-access-key`, `s3-secret-key` (the pair
+  inside `seaweedfs-s3-config` must be the same one). Dropped from the author's scripts: AWS/Azure backends, extra demo catalogs,
+  `update-warehouse-credentials` (rerun by hand if the S3 keys rotate). Tests: `tests/init-scripts.sh`. The tags of lakekeeper and trino are
+  pinned without digests (marked `DIGEST PENDING` in the units) until a verified digest is added.
 - Traefik and Gluetun Quadlets (Kevin, 2026-12-04): `traefik.container` and `gluetun.container` next to the datastore ones, same rules (OFF,
   no `[Install]`, pinned tag and digest, no `AutoUpdate=`, loopback `PublishPort`s, nothing secret shipped); units `traefik.service`,
   `gluetun.service`. Traefik: static flags in `Exec=` (entrypoints web/websecure, file provider on `/etc/traefik/dynamic`, ping), no

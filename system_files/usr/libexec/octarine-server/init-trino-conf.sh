@@ -7,6 +7,10 @@ set -eu
 : "${S3_ACCESS_KEY:?secret s3-access-key is missing (ujust secrets)}" "${S3_SECRET_KEY:?secret s3-secret-key is missing (ujust secrets)}"
 : "${PG_PASSWORD:?secret postgresql-password is missing (ujust secrets)}"
 
+LAKEKEEPER_URL=${LAKEKEEPER_URL:?}
+S3_ENDPOINT=${S3_ENDPOINT:?}
+POSTGRES_HOST=${POSTGRES_HOST:?}
+POSTGRES_PORT=${POSTGRES_PORT:?}
 out=${CONF_DIR:-/conf}
 mkdir -p "$out/catalog"
 
@@ -51,7 +55,7 @@ exchange.base-directories=s3://exchange
 exchange.s3.region=us-east-1
 exchange.s3.aws-access-key=$S3_ACCESS_KEY
 exchange.s3.aws-secret-key=$S3_SECRET_KEY
-exchange.s3.endpoint=http://seaweedfs:8333
+exchange.s3.endpoint=$S3_ENDPOINT
 exchange.s3.path-style-access=true
 EOF
 
@@ -59,11 +63,11 @@ EOF
 cat >"$out/catalog/iceberg.properties" <<EOF
 connector.name=iceberg
 iceberg.catalog.type=rest
-iceberg.rest-catalog.uri=http://lakekeeper:8181/catalog
+iceberg.rest-catalog.uri=$LAKEKEEPER_URL/catalog
 iceberg.rest-catalog.warehouse=lakehouse
 iceberg.format-version=2
 fs.native-s3.enabled=true
-s3.endpoint=http://seaweedfs:8333
+s3.endpoint=$S3_ENDPOINT
 s3.region=us-east-1
 s3.path-style-access=true
 s3.aws-access-key=$S3_ACCESS_KEY
@@ -73,7 +77,7 @@ EOF
 # The operational PostgreSQL, queryable beside Iceberg. It uses the postgres superuser; point it at a narrower role if you add one.
 cat >"$out/catalog/postgresql.properties" <<EOF
 connector.name=postgresql
-connection-url=jdbc:postgresql://pgsql:5432/postgres
+connection-url=jdbc:postgresql://$POSTGRES_HOST:$POSTGRES_PORT/postgres
 connection-user=postgres
 connection-password=$PG_PASSWORD
 EOF
