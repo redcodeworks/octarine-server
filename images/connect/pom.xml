@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Not a build: a dependency list, so Maven can resolve the Iceberg Kafka Connect
+  sink and everything it needs into one directory.
+
+  Apache publishes only the thin `iceberg-kafka-connect` jar on Maven Central:
+  there is no fat runtime zip, and the release distribution is source only. The
+  alternative to this file is hand-picking thirty transitive jars and finding
+  out which one is missing from a ClassNotFoundException at runtime, which is
+  exactly the classpath archaeology this stack dropped Hive to escape.
+
+  `mvn dependency:copy-dependencies` resolves them instead, so the plugin
+  directory is reproducible from two version numbers.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>lakehouse</groupId>
+  <artifactId>iceberg-sink-deps</artifactId>
+  <version>1</version>
+  <packaging>pom</packaging>
+
+  <properties>
+    <iceberg.version>1.11.0</iceberg.version>
+    <hadoop.version>3.4.1</hadoop.version>
+  </properties>
+
+  <dependencies>
+    <!-- The sink itself. -->
+    <dependency>
+      <groupId>org.apache.iceberg</groupId>
+      <artifactId>iceberg-kafka-connect</artifactId>
+      <version>${iceberg.version}</version>
+    </dependency>
+    <!-- DebeziumTransform: flattens Debezium's before/after envelope into a row
+         and sets the CDC operation, which is what makes upserts and deletes
+         work rather than appending one row per change event. -->
+    <dependency>
+      <groupId>org.apache.iceberg</groupId>
+      <artifactId>iceberg-kafka-connect-transforms</artifactId>
+      <version>${iceberg.version}</version>
+    </dependency>
+    <!-- Iceberg's Parquet binding. Not the same thing as the parquet-* jars
+         Maven already pulls in: those are Apache Parquet, this is the layer
+         that maps Iceberg schemas onto it. Without it the sink starts, creates
+         the table, and dies on the first record with
+         `NoClassDefFoundError: org/apache/iceberg/parquet/ParquetValueWriter`
+         out of a static initialiser, which reads as a corrupt install rather
+         than a missing dependency. -->
+    <dependency>
+      <groupId>org.apache.iceberg</groupId>
+      <artifactId>iceberg-parquet</artifactId>
+      <version>${iceberg.version}</version>
+    </dependency>
+
+    <!-- And ORC's, which is needed even though this sink only ever writes
+         Parquet: Iceberg 1.11's FormatModelRegistry registers every format it
+         knows at class-initialisation time, so one missing binding fails the
+         registry as a whole. Both bindings or neither. -->
+    <dependency>
+      <groupId>org.apache.iceberg</groupId>
+      <artifactId>iceberg-orc</artifactId>
+      <version>${iceberg.version}</version>
+    </dependency>
+
+    <!-- Hadoop, for one class. Apache Parquet's writer takes an
+         `org.apache.hadoop.conf.Configuration`, so Iceberg's Parquet binding
+         needs it on the classpath even though nothing here touches HDFS, a
+         Hadoop config file or a Hadoop filesystem.
+         `hadoop-client-api` rather than `hadoop-common`: it is one shaded jar
+         with its own dependencies relocated inside, where hadoop-common drags
+         in Zookeeper, Jetty, Kerby, Jersey and a second Avro — around a
+         hundred jars, several of which collide with what is already here. -->
+    <dependency>
+      <groupId>org.apache.hadoop</groupId>
+      <artifactId>hadoop-client-api</artifactId>
+      <version>${hadoop.version}</version>
+    </dependency>
+    <!-- Its other half. hadoop-client-api holds the Hadoop classes and refers
+         to its dependencies under `org.apache.hadoop.shaded.*`; the shaded
+         copies themselves are in hadoop-client-runtime. One without the other
+         fails with `ClassNotFoundException:
+         org.apache.hadoop.shaded.com.ctc.wstx.io.InputBootstrapper`, which is
+         Woodstox, which is there to parse a Hadoop XML config this deployment
+         does not have. -->
+    <dependency>
+      <groupId>org.apache.hadoop</groupId>
+      <artifactId>hadoop-client-runtime</artifactId>
+      <version>${hadoop.version}</version>
+    </dependency>
+
+    <!-- S3FileIO itself. Both of these are needed and it is not obvious why:
+         iceberg-aws has the org.apache.iceberg.aws.* classes, iceberg-aws-bundle
+         has only a relocated copy of the AWS SDK for them to call. With the
+         bundle alone the sink starts, reaches the catalog, and dies on
+         `ClassNotFoundException: org.apache.iceberg.aws.s3.S3FileIO`. -->
+    <dependency>
+      <groupId>org.apache.iceberg</groupId>
+      <artifactId>iceberg-aws</artifactId>
+      <version>${iceberg.version}</version>
+    </dependency>
+    <!-- The SDK, shaded. Relocated, so it cannot collide with whatever the
+         Connect worker already has on its classpath. -->
+    <dependency>
+      <groupId>org.apache.iceberg</groupId>
+      <artifactId>iceberg-aws-bundle</artifactId>
+      <version>${iceberg.version}</version>
+    </dependency>
+  </dependencies>
+</project>

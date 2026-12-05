@@ -36,7 +36,7 @@ check "no Quadlet of ours has an [Install] section (nothing starts on boot)" "! 
 check "the Podman generator accepts our Quadlets" "QUADLET_UNIT_DIRS=$mine $gen --dryrun"
 out=$(QUADLET_UNIT_DIRS=$mine $gen --dryrun 2>/dev/null)
 # the units the Quadlets must generate (one list, extended with every service that ships)
-units="postgresql valkey seaweedfs kafka traefik gluetun pgadmin lakekeeper trino init-postgres-lakekeeper init-s3-bucket init-lakekeeper-migrate init-lakekeeper init-trino-conf spark-master spark-worker hadoop-namenode hadoop-datanode"
+units="postgresql valkey seaweedfs kafka traefik gluetun pgadmin lakekeeper trino init-postgres-lakekeeper init-s3-bucket init-lakekeeper-migrate init-lakekeeper init-trino-conf spark-master spark-worker hadoop-namenode hadoop-datanode airflow-apiserver airflow-scheduler airflow-dag-processor init-airflow init-postgres-airflow connect superset init-superset init-postgres-superset"
 for u in $units; do
 	check "the generator makes $u.service" "grep -qx -e '---$u.service---' <<<\"\$out\""
 done

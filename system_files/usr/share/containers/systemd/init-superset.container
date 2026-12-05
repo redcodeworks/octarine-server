@@ -1,0 +1,37 @@
+# Origin: the author's lakehouse stack (podman/quadlets, same author), adapted to a system (root) Quadlet.
+# Deviations: rootful instead of rootless; no pods (one container per service, aliases on the lakehouse network); endpoints and bind
+# address from stack.env; the image is built by this repository (images/, ghcr.io/redcodeworks/octarine-server-*, signed, floating
+# :latest because it is our own); the init steps are Quadlets. Shipped but OFF: no [Install] section.
+[Unit]
+Description=Init: Superset schema, admin user and the Trino connection (runs where Superset runs)
+Requires=init-postgres-superset.service
+After=init-postgres-superset.service
+
+[Container]
+ContainerName=init-superset
+Image=ghcr.io/redcodeworks/octarine-server-superset:latest
+Network=lakehouse.network
+Volume=superset-home.volume:/app/superset_home:U
+Volume=/usr/share/octarine-server/superset/superset_config.py:/app/pythonpath/superset_config.py:ro
+Volume=/usr/libexec/octarine-server:/scripts:ro
+Entrypoint=/bin/bash
+Exec=/scripts/init-superset.sh
+Environment=POSTGRES_HOST=${POSTGRES_HOST}
+Environment=POSTGRES_PORT=${POSTGRES_PORT}
+Environment=VALKEY_HOST=${VALKEY_HOST}
+Environment=VALKEY_PORT=${VALKEY_PORT}
+Environment=TRINO_HOST=${TRINO_HOST}
+Environment=TRINO_PORT=${TRINO_PORT}
+Secret=superset-secret-key
+Secret=valkey-password
+Secret=superset-db-password,type=env,target=SUPERSET_DB_PASSWORD
+Secret=superset-admin-password,type=env,target=ADMIN_PASSWORD
+
+[Service]
+EnvironmentFile=/usr/share/octarine-server/stack.defaults
+EnvironmentFile=-/etc/octarine-server/stack.env
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=600
+
+# No [Install] section.

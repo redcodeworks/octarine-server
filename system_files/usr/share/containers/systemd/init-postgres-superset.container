@@ -1,0 +1,32 @@
+# Origin: the author's lakehouse stack (init-postgres-role.sh, same author), as a Quadlet. Shipped but OFF: no [Install] section.
+# Runs where Superset runs and talks to PostgreSQL wherever POSTGRES_HOST points. It needs the PostgreSQL admin password
+# (secret postgresql-password) on this host, because it creates the role and database of Superset.
+[Unit]
+Description=Init: PostgreSQL role and database of Superset
+After=postgresql.service
+
+[Container]
+ContainerName=init-postgres-superset
+# The same pinned image as postgresql.container (psql client).
+Image=docker.io/library/postgres:17.12-alpine@sha256:34261f594522cf41dfcb76aefd42b9d201098b0e6b23c9c68733f169e4218b6f
+Network=lakehouse.network
+
+Volume=/usr/libexec/octarine-server:/scripts:ro
+Entrypoint=/bin/sh
+Exec=/scripts/init-postgres.sh
+
+Environment=POSTGRES_HOST=${POSTGRES_HOST}
+Environment=POSTGRES_PORT=${POSTGRES_PORT}
+Environment=ROLE=superset
+Environment=DB=superset
+Secret=postgresql-password,type=env,target=PGPASSWORD
+Secret=superset-db-password,type=env,target=ROLE_PASSWORD
+
+[Service]
+EnvironmentFile=/usr/share/octarine-server/stack.defaults
+EnvironmentFile=-/etc/octarine-server/stack.env
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=300
+
+# No [Install] section.

@@ -1,0 +1,46 @@
+# Origin: the author's lakehouse stack (podman/quadlets, same author), adapted to a system (root) Quadlet.
+# Deviations: rootful instead of rootless; no pods (one container per service, aliases on the lakehouse network); endpoints and bind
+# address from stack.env; the image is built by this repository (images/, ghcr.io/redcodeworks/octarine-server-*, signed, floating
+# :latest because it is our own); the init steps are Quadlets. Shipped but OFF: no [Install] section.
+# Start: sudo systemctl start superset   (runs init-superset first; needs PostgreSQL, Valkey and Trino somewhere, see stack.env)
+[Unit]
+Description=Apache Superset (dashboards)
+Requires=init-superset.service
+After=init-superset.service
+
+[Container]
+ContainerName=superset
+Image=ghcr.io/redcodeworks/octarine-server-superset:latest
+Network=lakehouse.network
+NetworkAlias=superset
+PublishPort=${BIND_ADDRESS}:8088:8088
+
+Volume=superset-home.volume:/app/superset_home:U
+# The configuration reads its settings from the environment and the secrets below.
+Volume=/usr/share/octarine-server/superset/superset_config.py:/app/pythonpath/superset_config.py:ro
+Environment=POSTGRES_HOST=${POSTGRES_HOST}
+Environment=POSTGRES_PORT=${POSTGRES_PORT}
+Environment=VALKEY_HOST=${VALKEY_HOST}
+Environment=VALKEY_PORT=${VALKEY_PORT}
+Secret=superset-secret-key
+Secret=valkey-password
+Secret=superset-db-password,type=env,target=SUPERSET_DB_PASSWORD
+
+# The upstream script only starts gunicorn: migrations and the admin user are done by init-superset.
+Exec=/app/docker/docker-bootstrap.sh app-gunicorn
+
+# RunInit puts podman's init in front of the shell script, which forwards SIGTERM to gunicorn (a clean stop instead of SIGKILL).
+RunInit=true
+StopTimeout=20
+
+[Service]
+EnvironmentFile=/usr/share/octarine-server/stack.defaults
+EnvironmentFile=-/etc/octarine-server/stack.env
+Restart=always
+MemoryMax=${MEMORY_MAX_SUPERSET}
+TimeoutStartSec=300
+# exit 143 = SIGTERM handled: a clean stop, not a failed unit
+SuccessExitStatus=143
+TimeoutStopSec=30
+
+# No [Install] section.
