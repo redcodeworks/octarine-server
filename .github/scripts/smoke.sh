@@ -26,14 +26,24 @@ for p in podman tailscale libvirt-daemon-kvm bootc rpm-ostree cockpit-system coc
 done
 check "the Cockpit web service Quadlet of the base is there" "test -f /usr/share/containers/systemd/cockpit-ws.container"
 check "the Cockpit unit of the base is there" "test -f /usr/lib/systemd/system/cockpit.service"
-# the datastore Quadlets (shipped off): all files are there, nothing is enabled, and Podman's generator accepts them and produces the pod units
+# Our Quadlets (the lakehouse stack, shipped OFF). Everything in the Quadlet directory except the base's own cockpit-ws.container is ours.
 q=/usr/share/containers/systemd
-for f in datastore.pod kafka.pod postgresql.container valkey.container seaweedfs.container kafka.container traefik.container gluetun.container lakehouse.network \
-	postgresql-data.volume valkey-data.volume seaweed-data.volume kafka-data.volume; do
-	check "datastore Quadlet $f is installed" "test -s $q/$f"
+mine=$(mktemp -d)
+find "$q" -maxdepth 1 -type f ! -name cockpit-ws.container -exec cp {} "$mine"/ \;
+gen=/usr/lib/systemd/system-generators/podman-system-generator
+check "our Quadlets are installed" "test -n \"\$(ls -A $mine)\""
+check "no Quadlet of ours has an [Install] section (nothing starts on boot)" "! grep -l '^\\[Install\\]' $mine/*"
+check "the Podman generator accepts our Quadlets" "QUADLET_UNIT_DIRS=$mine $gen --dryrun"
+out=$(QUADLET_UNIT_DIRS=$mine $gen --dryrun 2>/dev/null)
+# the units the Quadlets must generate (one list, extended with every service that ships)
+units="datastore-pod kafka-pod postgresql valkey seaweedfs kafka traefik gluetun pgadmin"
+for u in $units; do
+	check "the generator makes $u.service" "grep -qx -e '---$u.service---' <<<\"\$out\""
 done
-check "no datastore Quadlet has an [Install] section" "! grep -l '^\\[Install\\]' $q/*.pod $q/*.container"
-check "the Podman generator accepts the datastore Quadlets and makes the pod, traefik and gluetun units" "out=\$(QUADLET_UNIT_DIRS=$q /usr/lib/systemd/system-generators/podman-system-generator --dryrun) && grep -qx -e '---datastore-pod.service---' <<<\"\$out\" && grep -qx -e '---kafka-pod.service---' <<<\"\$out\" && grep -qx -e '---traefik.service---' <<<\"\$out\" && grep -qx -e '---gluetun.service---' <<<\"\$out\""
+check "no generated unit has an [Install] section" "! grep -q '^\\[Install\\]' <<<\"\$out\""
+# enabled by a preset or a .wants symlink would start it on boot even without [Install]
+all=$(grep -E '^---.*\.service---$' <<<"$out" | sed 's/^---//; s/---$//')
+check "none of our generated units is enabled by a preset or a .wants symlink" "for u in $(echo $all); do ! grep -rqE \"^enable +\$u\\\\b\" /usr/lib/systemd/system-preset /etc/systemd/system-preset 2>/dev/null && ! find /etc/systemd/system /usr/lib/systemd/system -name \"\$u\" -path '*.wants/*' 2>/dev/null | grep -q . || exit 1; done"
 check "the tmpfiles.d file for the Quadlet host directories is installed" "test -s /usr/lib/tmpfiles.d/octarine-server.conf"
 check "an image build leaves /boot empty" "test -z \"\$(ls -A /boot)\""
 check "the update staging of the base is on" "grep -q '^AutomaticUpdatePolicy=stage' /etc/rpm-ostreed.conf"

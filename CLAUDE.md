@@ -9,7 +9,7 @@ A personal, publicly shared bootc image for a home server: `ghcr.io/redcodeworks
 (`ghcr.io/ublue-os/ucore-hci`, Fedora CoreOS; the tag is `stable`, `testing` also exists; Fedora 45 at the start). It started from the
 author's desktop image octarine-os (the pipeline model, the signing, the build-script layout) with everything desktop, variants and
 octarine-bins left out; those arrive only on a real need, as small pull requests. The server roles (which services run on the box) are
-not decided yet beyond the datastore Quadlets below: do not invent services. `README.md` is the user-facing description.
+the oss-lakehouse stack of the owner (see the Quadlet bullets under Layout); do not invent other services. Standing rule (Kevin, 2026-12-04): every service is OPT-IN and OFF: no `[Install]` section, no preset, no enabled symlink, no timer; the owner starts services with `ujust`/`systemctl` and enables them by hand. `smoke.sh` fails if one of our units would start on boot. `README.md` is the user-facing description.
 
 ## README policy
 
@@ -55,7 +55,10 @@ disclaimer, last; its `### Fork it` heading is linked from `AGENTS.md`). America
   shipped: `postgresql-password` (PostgreSQL), `valkey-password` (Valkey), `seaweedfs-s3-config` (SeaweedFS, an S3 identities JSON
   mounted as a file); Kafka needs none (plaintext, loopback). The README gives the root commands to create them. Widening to the LAN
   is a deliberate copy of a unit to `/etc/containers/systemd/` with changed `PublishPort=` lines. `smoke.sh` checks the files exist,
-  no `[Install]` section, and that `podman-system-generator --dryrun` (with `QUADLET_UNIT_DIRS`) yields both pod units.
+  no `[Install]` section, and that `podman-system-generator --dryrun` (with `QUADLET_UNIT_DIRS` on a copy of our files, without the base's cockpit-ws) accepts everything, makes each unit in the `units=` list (extend it with every service that ships), and that no generated unit is enabled by a preset or a `.wants` symlink.
+- pgAdmin (Kevin, 2026-12-04): `pgadmin.container` (own container on the `lakehouse` network, not in the datastore pod), image pinned by tag and
+  digest, host port 9876, login `admin@example.com` (env, change by a copy in `/etc/containers/systemd/`), password from the secret
+  `pgadmin-password`; no `servers.json` is shipped (credentials never in a file; the README says how to add the server by hand).
 - Traefik and Gluetun Quadlets (Kevin, 2026-12-04): `traefik.container` and `gluetun.container` next to the datastore ones, same rules (OFF,
   no `[Install]`, pinned tag and digest, no `AutoUpdate=`, loopback `PublishPort`s, nothing secret shipped); units `traefik.service`,
   `gluetun.service`. Traefik: static flags in `Exec=` (entrypoints web/websecure, file provider on `/etc/traefik/dynamic`, ping), no
