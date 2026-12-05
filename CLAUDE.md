@@ -115,6 +115,15 @@ disclaimer, last; its `### Fork it` heading is linked from `AGENTS.md`). America
   (environment and secrets only). Secrets: `airflow-db-password`, `airflow-fernet-key` (base64 of 32 bytes), `airflow-secret-key`,
   `airflow-jwt-secret`, `airflow-admin-password`, `s3-access-key`/`s3-secret-key` (scheduler, connect), `superset-db-password`,
   `superset-secret-key`, `superset-admin-password`, `valkey-password`.
+- TLS and Tailscale position (Kevin, 2026-12-04): NO per-service TLS shipped. Hosts of one lakehouse talk over Tailscale (WireGuard
+  encrypts and authenticates host to host); `BIND_ADDRESS` is the host's tailnet IP; Tailscale ACLs limit which host reaches which port;
+  browser UIs sit behind Traefik, whose certificate comes from `tailscale cert` (or ACME on a public host) and is supplied by the owner
+  in `/etc/traefik/dynamic`. Shipped: the defaults (off, loopback, plain protocols, no certificate, no ACME), and Traefik on the
+  `lakehouse` network (so a router can use `http://<alias>:<port>` for services on the same host; a service on another host is
+  reached by its tailnet name and published port). Advice only, in the README: the ACL snippet, the TLS router example, the
+  firewalld pointer. firewalld IS installed by the base (`install-ucore-minimal.sh` lists it); its default zone and services were NOT
+  verified, so the README says to run `sudo firewall-cmd --list-all`. Revisit per-service TLS (PostgreSQL `sslmode`, Kafka SSL, S3 over
+  https) when any host communicates outside the tailnet. Not added on purpose: storage-durability notes and Ignition/PXE docs (not asked).
 - ujust control (Kevin, 2026-12-04): ucore-hci ships neither `just` nor `ujust`, so the image installs `just` from the Fedora repos
   (`packages/packages.txt`, the only package) and ships the smallest equivalent of Universal Blue's wrapper: `/usr/bin/ujust` runs
   `just --justfile /usr/share/octarine-server/justfile --working-directory /`. The justfile has thin recipes (`start stop restart status

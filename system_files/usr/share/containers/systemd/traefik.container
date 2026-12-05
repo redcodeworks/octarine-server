@@ -14,6 +14,8 @@ After=network-online.target
 [Container]
 ContainerName=traefik
 Image=docker.io/library/traefik:v3.8.0@sha256:00c9734983e74ae35a1fc18eaee9e9da13f3dde95c4e45b3b8c3b60e0dbd2d17
+# On the lakehouse network, so a router can name a service on this host by its alias (http://superset:8088).
+Network=lakehouse.network
 
 # Bound to BIND_ADDRESS (default 127.0.0.1); set it in stack.env to serve other hosts.
 PublishPort=${BIND_ADDRESS}:80:80
