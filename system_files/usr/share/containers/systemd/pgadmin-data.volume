@@ -1,0 +1,8 @@
+# Origin: written for this image (pgAdmin's data directory).
+# Shipped but OFF: no [Install] section, nothing is enabled in the image.
+[Unit]
+Description=pgAdmin data volume
+
+[Volume]
+VolumeName=pgadmin-data
+Driver=local

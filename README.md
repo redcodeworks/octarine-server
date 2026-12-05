@@ -16,46 +16,74 @@ run it.
 - A machine that runs Fedora CoreOS or uCore (or any other bootc based system that can rebase to an OCI image), with UEFI boot.
 - An internet connection for the install and for updates.
 
-## Highlights
+## What this is for
 
-From the uCore HCI base, not added here: Cockpit (the web console and its modules), libvirt and QEMU, Podman, Tailscale and automatic update staging.
+This image is the home of the author's open-source lakehouse stack: PostgreSQL, Valkey, SeaweedFS (S3-compatible storage), Kafka and
+pgAdmin, with Traefik and Gluetun in front, all as Podman services. **Every service is opt-in and off**: the image enables and starts
+nothing. Each service is its own container, so a host runs exactly the ones you choose. By default every port is bound to `127.0.0.1`
+only, so nothing is reachable from the network until you decide so.
 
-Added here: a ready-to-start data stack, shipped **off**. PostgreSQL, Valkey and SeaweedFS (S3-compatible object store) run in one
-Podman pod, and Kafka in a second one. Nothing starts at boot, and every port is bound to `127.0.0.1` only, so nothing is reachable from
-the network until you decide so.
+The host basics come from the uCore HCI base: Cockpit (the web console and its modules), libvirt and QEMU, Podman, Tailscale and
+automatic update staging. Tailscale is installed but disabled; enable it with `sudo systemctl enable --now tailscaled` and
+`sudo tailscale up`.
 
-| Service | Port on 127.0.0.1 |
+| Service (unit name) | Port |
 |---|---|
-| PostgreSQL | 5432 |
-| Valkey | 6379 |
-| SeaweedFS S3 / master / filer | 8333 / 9333 / 8889 |
-| Kafka | 9092 |
+| PostgreSQL (`postgresql`) | 5432 |
+| Valkey (`valkey`) | 6379 |
+| SeaweedFS (`seaweedfs`): S3 / master / filer | 8333 / 9333 / 8889 |
+| Kafka (`kafka`) | 9092 |
+| pgAdmin (`pgadmin`) | 9876 |
+| Traefik (`traefik`) | 80, 443 |
 
-### Use the data stack
+### Use the services
 
 Create the passwords once, as root (random values, never shown; an existing secret is not overwritten):
 
 ```
 head -c 24 /dev/urandom | base64 | sudo podman secret create postgresql-password -
 head -c 24 /dev/urandom | base64 | sudo podman secret create valkey-password -
+head -c 24 /dev/urandom | base64 | sudo podman secret create pgadmin-password -
 ak=$(head -c 96 /dev/urandom | base64 -w0 | tr -d '/+=' | cut -c1-20)
 sk=$(head -c 96 /dev/urandom | base64 -w0 | tr -d '/+=' | cut -c1-40)
 printf '{"identities":[{"name":"admin","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}\n' "$ak" "$sk" \
   | sudo podman secret create seaweedfs-s3-config -
 ```
 
-Then start and stop the pods (the SeaweedFS keys are read back with `sudo podman secret inspect --showsecret seaweedfs-s3-config`):
+Then start and stop services with systemd, one unit per service (the SeaweedFS keys are read back with
+`sudo podman secret inspect --showsecret seaweedfs-s3-config`):
 
 ```
-sudo systemctl start datastore-pod     # PostgreSQL, Valkey, SeaweedFS
-sudo systemctl start kafka-pod         # Kafka
-sudo systemctl stop datastore-pod kafka-pod
+sudo systemctl start postgresql valkey seaweedfs kafka pgadmin
+sudo systemctl stop pgadmin kafka seaweedfs valkey postgresql
 ```
 
-To make a pod start at boot, run `sudo systemctl enable datastore-pod` (or `kafka-pod`) after a drop-in adds a `[Install]` section with
-`WantedBy=multi-user.target`. To reach a service from the network on purpose, copy the unit from `/usr/share/containers/systemd/` to
-`/etc/containers/systemd/`, change its `PublishPort=127.0.0.1:...` lines (and open the firewall port yourself), and run
-`sudo systemctl daemon-reload`. Data lives in Podman volumes on the server; they are not backed up by this image.
+To make a service start at boot, `sudo systemctl enable` it after a drop-in adds a `[Install]` section with
+`WantedBy=multi-user.target`. Data lives in Podman volumes on the server; they are not backed up by this image.
+
+pgAdmin starts without any server defined. Log in as `admin@example.com` with the `pgadmin-password` secret and add a server: host
+`pgsql`, port 5432, user `postgres`, password from the `postgresql-password` secret.
+
+### One image, several hosts
+
+Several servers can run this same image and differ only in which services they start. One optional file per host,
+`/etc/octarine-server/stack.env`, says where the services this host depends on live and which address the ports bind to. Without the
+file, everything is local. Plain steps:
+
+1. On each host, copy `/usr/share/octarine-server/stack.env.example` to `/etc/octarine-server/stack.env` and uncomment the layout you
+   want (all in one, a dedicated PostgreSQL host, a dedicated Superset host); every possible setting is listed with its default in
+   `/usr/share/octarine-server/stack.defaults`.
+2. On a host that serves others, set `BIND_ADDRESS` to its tailnet or LAN IP (Tailscale is in the image). Nothing is opened in the
+   firewall for you: allow only the ports of the services you serve, for example
+   `sudo firewall-cmd --permanent --add-port=5432/tcp && sudo firewall-cmd --reload`.
+3. On a host that uses a service elsewhere, set the matching variable (`POSTGRES_HOST`, `VALKEY_HOST`, `S3_ENDPOINT`,
+   `KAFKA_BOOTSTRAP`, `LAKEKEEPER_URL`, `TRINO_HOST`, ...) to that host's name or IP.
+4. Services on different hosts share some passwords (for example the PostgreSQL one): create the same secret value on each host that
+   needs it.
+5. Start only what the host runs: `sudo systemctl start <unit>`; only the container images of those services are pulled.
+
+Memory limits are optional: set `MEMORY_MAX_<SERVICE>` (for example `MEMORY_MAX_TRINO=6G`) in `stack.env`; the default is no limit. The
+heavy services have one: Kafka, Trino, the Spark master and worker, Superset and the three Airflow processes.
 
 ### Traefik and Gluetun
 
