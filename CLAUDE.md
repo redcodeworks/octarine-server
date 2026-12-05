@@ -9,7 +9,7 @@ A personal, publicly shared bootc image for a home server: `ghcr.io/redcodeworks
 (`ghcr.io/ublue-os/ucore-hci`, Fedora CoreOS; the tag is `stable`, `testing` also exists; Fedora 45 at the start). It started from the
 author's desktop image octarine-os (the pipeline model, the signing, the build-script layout) with everything desktop, variants and
 octarine-bins left out; those arrive only on a real need, as small pull requests. The server roles (which services run on the box) are
-not decided yet: do not invent services. `README.md` is the user-facing description.
+not decided yet beyond the datastore Quadlets below: do not invent services. `README.md` is the user-facing description.
 
 ## README policy
 
@@ -45,6 +45,17 @@ disclaimer, last; its `### Fork it` heading is linked from `AGENTS.md`). America
   ships files under `/var`).
 - `packages/packages.txt`, `system_files/`: the place for a server role. A role is one PR: its packages in the list, its configuration under
   `system_files/` (a file that needs a mode, for example a sudoers.d file, gets a `chmod` in a build script: git keeps only the executable bit).
+- Datastore Quadlets (Kevin, 2026-12-04): `system_files/usr/share/containers/systemd/` holds system (root) Quadlets for PostgreSQL,
+  Valkey and SeaweedFS (pod `datastore`) and Kafka (pod `kafka`), their four volumes and the `lakehouse` network (not Kafka Connect,
+  Lakekeeper, Trino, Airflow or Superset). Adapted from the rootless bundle `datastore-images` (octarine-images, same author), using
+  its rendered, digest-pinned `Image=` lines (exact tag and digest, no `AutoUpdate=`: changing an image means editing the unit in a PR;
+  PostgreSQL's major version is never bumped by an image update). OFF: no `[Install]` sections, nothing enabled; generated units are
+  `datastore-pod.service` and `kafka-pod.service` (start with `systemctl start`), plus `postgresql`, `valkey`, `seaweedfs`, `kafka`
+  `.service`, `lakehouse-network.service` and `<volume>-volume.service`. Every `PublishPort` is `127.0.0.1` only. Secrets are never
+  shipped: `postgresql-password` (PostgreSQL), `valkey-password` (Valkey), `seaweedfs-s3-config` (SeaweedFS, an S3 identities JSON
+  mounted as a file); Kafka needs none (plaintext, loopback). The README gives the root commands to create them. Widening to the LAN
+  is a deliberate copy of a unit to `/etc/containers/systemd/` with changed `PublishPort=` lines. `smoke.sh` checks the files exist,
+  no `[Install]` section, and that `podman-system-generator --dryrun` (with `QUADLET_UNIT_DIRS`) yields both pod units.
 - `Justfile`: `just build`, `just rechunk`, `just check` (Just format, `bash -n`, shellcheck, py_compile), `just test`, `just install-hooks`.
 - `.github/workflows/`: `test.yml` (jobs `test`, `secrets`, `zizmor` on every push except main), `build.yml` (jobs `plan`, `build_push`,
   `sign`, `result` named `Build and push image`), `require-testing-branch.yml`. `.github/actions/`: `setup-tool` (pinned cosign or just, one
