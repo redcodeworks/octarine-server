@@ -22,7 +22,7 @@ set_os_release_field() { # key value: replace the line when it exists, append it
 set_os_release_field IMAGE_ID octarine-server
 set_os_release_field IMAGE_VERSION "${IMAGE_VERSION:-unknown}"
 # the boot menu entry (ostree titles it from PRETTY_NAME): name and build version, so the entries can be told apart
-set_os_release_field PRETTY_NAME "octarineServer (${IMAGE_VERSION:-unknown})"
+set_os_release_field PRETTY_NAME "octarineSvr (${IMAGE_VERSION:-unknown})"
 bash -c '. "$1" && [[ "${IMAGE_ID}" == octarine-server ]]' _ "${file}"
 echo "== resulting os-release"
 cat "${file}"

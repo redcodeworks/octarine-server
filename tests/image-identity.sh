@@ -16,7 +16,7 @@ assert_ok "the script runs" run
 read -r id version pretty variant < <(. "${file}" && echo "${IMAGE_ID} ${IMAGE_VERSION} ${PRETTY_NAME// /_} ${VARIANT_ID}")
 assert_eq "IMAGE_ID" "octarine-server" "${id}"
 assert_eq "IMAGE_VERSION" "20261204-abc1234" "${version}"
-assert_eq "PRETTY_NAME shows the boot menu entry" "octarineServer_(20261204-abc1234)" "${pretty}"
+assert_eq "PRETTY_NAME shows the boot menu entry" "octarineSvr_(20261204-abc1234)" "${pretty}"
 assert_eq "other fields stay" "coreos" "${variant}"
 assert_eq "a field is not duplicated on a second run" "1" "$(run >/dev/null 2>&1 && grep -c '^IMAGE_ID=' "${file}")"
 finish

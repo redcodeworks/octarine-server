@@ -1,6 +1,6 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo/octarine-logo-dark-512.png"><source media="(prefers-color-scheme: light)" srcset="assets/logo/octarine-logo-light-512.png"><img src="assets/logo/octarine-logo-neutral-512.png" alt="octarineServer logo" width="560"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo/octarine-logo-dark-512.png"><source media="(prefers-color-scheme: light)" srcset="assets/logo/octarine-logo-light-512.png"><img src="assets/logo/octarine-logo-neutral-512.png" alt="octarineSvr logo" width="560"></picture></p>
 
-# octarineServer
+# octarineSvr
 
 A personal home server image: a [bootc](https://github.com/bootc-dev/bootc) image built on Universal Blue's
 [uCore](https://github.com/ublue-os/ucore) HCI (Fedora CoreOS), signed and rebuilt daily. It makes one home server reproducible
