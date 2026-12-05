@@ -1,0 +1,8 @@
+# Origin: Apache Spark / Apache Hadoop container images and their documentation (spark.apache.org, hadoop.apache.org); written for this image.
+# Pinned by exact tag and digest, no AutoUpdate=, no Pull=always: the image is downloaded when the unit is first started. Published on
+# ${BIND_ADDRESS} (default 127.0.0.1). Shipped but OFF: no [Install] section.
+[Unit]
+Description=Spark worker scratch and application logs
+
+[Volume]
+VolumeName=spark-work

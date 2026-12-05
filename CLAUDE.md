@@ -87,6 +87,15 @@ disclaimer, last; its `### Fork it` heading is linked from `AGENTS.md`). America
   inside `seaweedfs-s3-config` must be the same one). Dropped from the author's scripts: AWS/Azure backends, extra demo catalogs,
   `update-warehouse-credentials` (rerun by hand if the S3 keys rotate). Tests: `tests/init-scripts.sh`. The tags of lakekeeper and trino are
   pinned without digests (marked `DIGEST PENDING` in the units) until a verified digest is added.
+- Spark and Hadoop (Kevin, 2026-12-04): Quadlets only, NO packages, tarballs or JDK in the image (a host that never runs them carries nothing;
+  `smoke.sh` fails if `java`, `spark-submit` or `hdfs` or a java/spark/hadoop RPM is present). Images `docker.io/apache/spark:4.1.4` and
+  `docker.io/apache/hadoop:3.4.3`, pinned by tag AND digest, never `Pull=` (smoke fails on any `Pull=` line): Podman's default
+  `missing` policy downloads on the first start, nothing pulls at boot or at build time. Spark standalone as two containers
+  (`spark-master` alias `spark`, 7077 and UI 8082; `spark-worker`, UI 8084; the worker takes `SPARK_MASTER_URL`), HDFS as `hadoop-namenode`
+  (alias `namenode`, 8020, 9870) and `hadoop-datanode` (9864), replication 1, `HDFS_NAMENODE` for the datanode. YARN is skipped: Spark
+  standalone does the computing, YARN would add two daemons for nothing the stack uses. Config through the image's `FILE.XML_key`
+  environment variables; volumes `hdfs-namenode`, `hdfs-datanode`, `spark-work` use `:U` (the container user is not root). Not
+  verified by a real start: the `ENSURE_NAMENODE_DIR` format step and the health probes (`/dev/tcp`).
 - Traefik and Gluetun Quadlets (Kevin, 2026-12-04): `traefik.container` and `gluetun.container` next to the datastore ones, same rules (OFF,
   no `[Install]`, pinned tag and digest, no `AutoUpdate=`, loopback `PublishPort`s, nothing secret shipped); units `traefik.service`,
   `gluetun.service`. Traefik: static flags in `Exec=` (entrypoints web/websecure, file provider on `/etc/traefik/dynamic`, ping), no

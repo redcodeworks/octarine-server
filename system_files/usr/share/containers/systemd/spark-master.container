@@ -1,0 +1,38 @@
+# Origin: Apache Spark / Apache Hadoop container images and their documentation (spark.apache.org, hadoop.apache.org); written for this image.
+# Pinned by exact tag and digest, no AutoUpdate=, no Pull=always: the image is downloaded when the unit is first started. Published on
+# ${BIND_ADDRESS} (default 127.0.0.1). Shipped but OFF: no [Install] section.
+# Spark standalone, master and worker as separate containers (a pod would tie them to one host): jobs get a real master URL
+# (spark://spark:7077, SPARK_MASTER_URL) and workers can run on other hosts.
+# Start: sudo systemctl start spark-master
+[Unit]
+Description=Spark standalone master
+
+[Container]
+ContainerName=spark-master
+# Spark 4.x on Java 21.
+Image=docker.io/apache/spark:4.1.4@sha256:847f91f8bb2f28d632064dfe632d423020f8fd60b27c7704c0e5bf5b0c6432c7
+HostName=spark
+Network=lakehouse.network
+NetworkAlias=spark
+# 7077 master RPC, 8082 master web UI (8080 is Trino, 8083 is Kafka Connect)
+PublishPort=${BIND_ADDRESS}:7077:7077
+PublishPort=${BIND_ADDRESS}:8082:8080
+
+Exec=/opt/spark/bin/spark-class org.apache.spark.deploy.master.Master --host spark --port 7077 --webui-port 8080
+
+HealthCmd=/bin/sh -c "exec 3<>/dev/tcp/127.0.0.1/7077"
+HealthInterval=15s
+HealthRetries=8
+HealthStartPeriod=30s
+Notify=healthy
+
+NoNewPrivileges=true
+
+[Service]
+EnvironmentFile=/usr/share/octarine-server/stack.defaults
+EnvironmentFile=-/etc/octarine-server/stack.env
+Restart=always
+TimeoutStartSec=600
+SuccessExitStatus=143
+
+# No [Install] section.

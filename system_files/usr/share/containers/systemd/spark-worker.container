@@ -1,0 +1,31 @@
+# Origin: Apache Spark / Apache Hadoop container images and their documentation (spark.apache.org, hadoop.apache.org); written for this image.
+# Pinned by exact tag and digest, no AutoUpdate=, no Pull=always: the image is downloaded when the unit is first started. Published on
+# ${BIND_ADDRESS} (default 127.0.0.1). Shipped but OFF: no [Install] section.
+# Start: sudo systemctl start spark-worker   (the master may be on another host: SPARK_MASTER_URL in stack.env)
+[Unit]
+Description=Spark standalone worker
+After=spark-master.service
+
+[Container]
+ContainerName=spark-worker
+Image=docker.io/apache/spark:4.1.4@sha256:847f91f8bb2f28d632064dfe632d423020f8fd60b27c7704c0e5bf5b0c6432c7
+HostName=spark-worker
+Network=lakehouse.network
+NetworkAlias=spark-worker
+# 8084 worker web UI
+PublishPort=${BIND_ADDRESS}:8084:8081
+
+Volume=spark-work.volume:/opt/spark/work:U
+
+Exec=/opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker --host spark-worker --webui-port 8081 ${SPARK_MASTER_URL}
+
+NoNewPrivileges=true
+
+[Service]
+EnvironmentFile=/usr/share/octarine-server/stack.defaults
+EnvironmentFile=-/etc/octarine-server/stack.env
+Restart=always
+TimeoutStartSec=600
+SuccessExitStatus=143
+
+# No [Install] section.

@@ -1,0 +1,36 @@
+# Origin: Apache Spark / Apache Hadoop container images and their documentation (spark.apache.org, hadoop.apache.org); written for this image.
+# Pinned by exact tag and digest, no AutoUpdate=, no Pull=always: the image is downloaded when the unit is first started. Published on
+# ${BIND_ADDRESS} (default 127.0.0.1). Shipped but OFF: no [Install] section.
+# Start: sudo systemctl start hadoop-datanode   (the namenode may be on another host: HDFS_NAMENODE in stack.env)
+[Unit]
+Description=HDFS datanode
+After=hadoop-namenode.service
+
+[Container]
+ContainerName=hadoop-datanode
+Image=docker.io/apache/hadoop:3.4.3@sha256:127774dadab40ce84df7ac668a7a8c99945688b3fe336f1388f4477ca33e1529
+HostName=datanode
+Network=lakehouse.network
+NetworkAlias=datanode
+# 9864 datanode web UI
+PublishPort=${BIND_ADDRESS}:9864:9864
+
+Volume=hdfs-datanode.volume:/data/datanode:U
+# The image turns FILE.XML_key=value variables into the Hadoop XML configuration.
+Environment=CORE-SITE.XML_fs.defaultFS=hdfs://${HDFS_NAMENODE}
+Environment=HDFS-SITE.XML_dfs.replication=1
+Environment=HDFS-SITE.XML_dfs.namenode.name.dir=file:///data/namenode
+Environment=HDFS-SITE.XML_dfs.datanode.data.dir=file:///data/datanode
+Environment=HDFS-SITE.XML_dfs.datanode.hostname=datanode
+Exec=hdfs datanode
+
+NoNewPrivileges=true
+
+[Service]
+EnvironmentFile=/usr/share/octarine-server/stack.defaults
+EnvironmentFile=-/etc/octarine-server/stack.env
+Restart=always
+TimeoutStartSec=600
+SuccessExitStatus=143
+
+# No [Install] section.

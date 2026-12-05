@@ -36,7 +36,7 @@ check "no Quadlet of ours has an [Install] section (nothing starts on boot)" "! 
 check "the Podman generator accepts our Quadlets" "QUADLET_UNIT_DIRS=$mine $gen --dryrun"
 out=$(QUADLET_UNIT_DIRS=$mine $gen --dryrun 2>/dev/null)
 # the units the Quadlets must generate (one list, extended with every service that ships)
-units="postgresql valkey seaweedfs kafka traefik gluetun pgadmin lakekeeper trino init-postgres-lakekeeper init-s3-bucket init-lakekeeper-migrate init-lakekeeper init-trino-conf"
+units="postgresql valkey seaweedfs kafka traefik gluetun pgadmin lakekeeper trino init-postgres-lakekeeper init-s3-bucket init-lakekeeper-migrate init-lakekeeper init-trino-conf spark-master spark-worker hadoop-namenode hadoop-datanode"
 for u in $units; do
 	check "the generator makes $u.service" "grep -qx -e '---$u.service---' <<<\"\$out\""
 done
@@ -45,6 +45,8 @@ check "no generated unit has an [Install] section" "! grep -q '^\\[Install\\]' <
 all=$(grep -E '^---.*\.service---$' <<<"$out" | sed 's/^---//; s/---$//' | tr '\n' ' ')
 check "none of our generated units is enabled by a preset or a .wants symlink" "for u in $all; do ! grep -rqE \"^enable +\$u\\\\b\" /usr/lib/systemd/system-preset /etc/systemd/system-preset 2>/dev/null && ! find /etc/systemd/system /usr/lib/systemd/system -name \"\$u\" -path '*.wants/*' 2>/dev/null | grep -q . || exit 1; done"
 check "the shipped stack defaults and example are installed" "test -s /usr/share/octarine-server/stack.defaults && test -s /usr/share/octarine-server/stack.env.example"
+check "no Quadlet pulls images ahead of its first start (no Pull= line)" "! grep -l '^Pull=' $mine/*"
+check "Spark, Hadoop and Java are not in the image (they run as containers, pulled at first start)" "! command -v java && ! command -v spark-submit && ! command -v hdfs && ! rpm -qa | grep -iE '^(java-|spark|hadoop)'"
 check "the init scripts of the Quadlets are executable" "for f in /usr/libexec/octarine-server/*.sh; do test -x \$f || exit 1; done; test -n \"\$(ls /usr/libexec/octarine-server)\""
 check "the tmpfiles.d file for the Quadlet host directories is installed" "test -s /usr/lib/tmpfiles.d/octarine-server.conf"
 check "an image build leaves /boot empty" "test -z \"\$(ls -A /boot)\""
