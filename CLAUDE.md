@@ -127,7 +127,7 @@ disclaimer, last; its `### Fork it` heading is linked from `AGENTS.md`). America
 - Install route 1, from Fedora CoreOS (Kevin, 2026-12-04; README "Install", `examples/install.bu`, `examples/autorebase.bu`). Facts and
   open points. (1) Method: install FCOS with an Ignition file made from a Butane file, then `rpm-ostree rebase` in two steps with a reboot
   after each: `ostree-unverified-registry:` first (the signature policy for this registry path comes WITH the image, so step 1 cannot
-  enforce it), then `ostree-image-signed:docker://` (enforced with the policy and key this image installs, `01-signature-policy.sh`).
+  enforce it), then `ostree-image-signed:docker://` (enforced with the signature policy this image installs, see `01-signature-policy.sh`).
   This mirrors uCore's documented rebase path (the docs live on projectucore.org, which I cannot read; what I verified is
   `ublue-os/ucore` `examples/ucore-autorebase.butane`, whose two oneshot units, marker files and `rpm-ostree rebase --bypass-driver`
   our `autorebase.bu` adapts). (2) Which tool manages an FCOS-based node is NOT confirmed: the image installs `bootc` (ucore's
