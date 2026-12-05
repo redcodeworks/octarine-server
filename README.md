@@ -57,6 +57,18 @@ To make a pod start at boot, run `sudo systemctl enable datastore-pod` (or `kafk
 `/etc/containers/systemd/`, change its `PublishPort=127.0.0.1:...` lines (and open the firewall port yourself), and run
 `sudo systemctl daemon-reload`. Data lives in Podman volumes on the server; they are not backed up by this image.
 
+### Traefik and Gluetun
+
+Two more units ship off and loopback only: Traefik (reverse proxy on `127.0.0.1:80` and `:443`) and Gluetun (VPN client). Start them with
+`sudo systemctl start traefik` and `sudo systemctl start gluetun`.
+
+- Traefik reads its routers, services and certificates from files in `/etc/traefik/dynamic` (an empty directory, yours to fill). The
+  dashboard, the API, certificate automation and the container provider are not configured.
+- Gluetun reads its settings from `/etc/gluetun/gluetun.env` (a root-only directory, you create the file with mode 600). Set at least
+  `VPN_SERVICE_PROVIDER`, `VPN_TYPE` (`wireguard` or `openvpn`), the credentials (`WIREGUARD_PRIVATE_KEY`, or `OPENVPN_USER` and
+  `OPENVPN_PASSWORD`) and `SERVER_COUNTRIES`; the variables for your provider are in the Gluetun wiki. Route another container through
+  it with `Network=gluetun.container` in that container's Quadlet.
+
 ## Install
 
 On a machine that already runs a bootc based system, switch to the image and reboot (the image carries its own signature policy, so the
