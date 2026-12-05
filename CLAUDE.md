@@ -95,6 +95,23 @@ disclaimer, last; its `### Fork it` heading is linked from `AGENTS.md`). America
   or `/etc` paths; a read-only bind of `bin_t` files is readable from `container_t`). That was derived from policy (sesearch on a Fedora
   desktop), NOT from a real start on Fedora CoreOS: after the first start run `sudo ausearch -m avc -ts recent`. Host data directories
   under `/var/lib` do use `:z`.
+- Spark and Hadoop (Kevin, 2026-12-04): Quadlets only, NO packages, tarballs or JDK in the image (a host that never runs them carries nothing;
+  `smoke.sh` fails if `java`, `spark-submit` or `hdfs` or a java/spark/hadoop RPM is present). Images `docker.io/apache/spark:4.1.4` and
+  `docker.io/apache/hadoop:3.4.3`, pinned by tag AND digest, never `Pull=` (smoke fails on any `Pull=` line): Podman's default
+  `missing` policy downloads on the first start, nothing pulls at boot or at build time. Spark standalone as two containers
+  (`spark-master` alias `spark`, 7077 and UI 8082; `spark-worker`, UI 8084; the worker takes `SPARK_MASTER_URL`), HDFS as `hadoop-namenode`
+  (alias `namenode`, 8020, 9870) and `hadoop-datanode` (9864), replication 1, `HDFS_NAMENODE` for the datanode. YARN is skipped: Spark
+  standalone does the computing, YARN would add two daemons for nothing the stack uses. Config through the image's `FILE.XML_key`
+  environment variables (`CORE-SITE.XML_key=value`, `HDFS-SITE.XML_key=value`, read from the hub's check of the `apache/hadoop` docker
+  branches: entrypoint `/opt/starter.sh`, user uid 1000 `hadoop`). Volumes `hdfs-namenode` (at `/data/nn`), `hdfs-datanode` (at
+  `/data/dn`) and `spark-work` use `:U` (the container user is not root). The namenode formats only when `ENSURE_NAMENODE_DIR` is ABSENT,
+  so it points at `/data/nn/name`, a path that does not exist yet inside the volume; `dfs.namenode.name.dir` is the same path and
+  `dfs.datanode.data.dir` is `/data/dn/data`. The hadoop units do NOT set `NoNewPrivileges` because starter.sh runs `sudo chmod o+rwx
+  /data`. The datanode finds the namenode through `HDFS_NAMENODE`. Verified from sources: the web UI port 9870 and the IPC port 8020
+  (`dfs.namenode.rpc-address`). UNVERIFIED until a real start: the datanode ports 9864 (UI) and 9866/9867 (standard Hadoop 3 defaults,
+  9866/9867 are not published), the format step, and the `/dev/tcp` health probes. Spark and the heavy services have an optional
+  `MemoryMax=${MEMORY_MAX_<SERVICE>}` (default `infinity` in `stack.defaults`; kafka, trino, spark-master, spark-worker, superset, the
+  three airflow units).
 - Traefik and Gluetun Quadlets (Kevin, 2026-12-04): `traefik.container` and `gluetun.container` next to the datastore ones, same rules (OFF,
   no `[Install]`, pinned tag and digest, no `AutoUpdate=`, loopback `PublishPort`s, nothing secret shipped); units `traefik.service`,
   `gluetun.service`. Traefik: static flags in `Exec=` (entrypoints web/websecure, file provider on `/etc/traefik/dynamic`, ping), no

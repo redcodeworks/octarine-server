@@ -1,0 +1,5 @@
+[Unit]
+Description=HDFS namenode metadata
+
+[Volume]
+VolumeName=hdfs-namenode

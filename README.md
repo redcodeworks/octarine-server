@@ -35,6 +35,8 @@ automatic update staging. Tailscale is installed but disabled; enable it with `s
 | Kafka (`kafka`) | 9092 |
 | Lakekeeper (`lakekeeper`), Iceberg REST catalog | 8181 |
 | Trino (`trino`) | 8080 |
+| Spark master / worker (`spark-master`, `spark-worker`): RPC, web UIs | 7077; 8082, 8084 |
+| HDFS namenode / datanode (`hadoop-namenode`, `hadoop-datanode`): RPC, web UIs | 8020; 9870, 9864 |
 | pgAdmin (`pgadmin`) | 9876 |
 | Traefik (`traefik`) | 80, 443 |
 
@@ -74,6 +76,11 @@ sudo systemctl start trino                                 # runs init-trino-con
 ```
 
 `init-lakekeeper` registers the warehouse `lakehouse` and the namespaces `default`, `bronze`, `silver`, `gold` and `bi`.
+Spark (standalone master and worker, Spark 4 on Java 21) and HDFS (namenode and datanode, no YARN) are plain containers:
+`sudo systemctl start spark-master spark-worker` and `sudo systemctl start hadoop-namenode hadoop-datanode`. The image contains no Spark, Hadoop or
+Java; a container image is downloaded only when its service is started for the first time. HDFS data is best read from containers on
+the `lakehouse` network (the datanode announces its container name).
+
 `sudo systemctl restart init-trino-conf` rewrites Trino's configuration after a secret changed. The Lakekeeper init needs the
 PostgreSQL admin password (`postgresql-password`) on the host that runs Lakekeeper, because it creates Lakekeeper's role and database.
 

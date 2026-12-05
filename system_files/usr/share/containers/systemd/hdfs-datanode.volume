@@ -1,0 +1,5 @@
+[Unit]
+Description=HDFS datanode blocks
+
+[Volume]
+VolumeName=hdfs-datanode
