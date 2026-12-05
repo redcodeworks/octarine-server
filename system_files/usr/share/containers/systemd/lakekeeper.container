@@ -13,8 +13,8 @@ Network=lakehouse.network
 NetworkAlias=lakekeeper
 PublishPort=${BIND_ADDRESS}:8181:8181
 ContainerName=lakekeeper
-# Exact tag. DIGEST PENDING: add @sha256:<digest> (skopeo inspect --raw docker://quay.io/lakekeeper/catalog:v0.13.1 | sha256sum). No AutoUpdate=.
-Image=quay.io/lakekeeper/catalog:v0.13.1
+# Exact tag and digest, no AutoUpdate=.
+Image=quay.io/lakekeeper/catalog:v0.13.1@sha256:4749ee267a4524502f9786e3f7eb8d34c8fe2a7b316d232bab80ca47563d7c68
 
 Environment=LAKEKEEPER__PG_HOST_R=${POSTGRES_HOST}
 Environment=LAKEKEEPER__PG_HOST_W=${POSTGRES_HOST}

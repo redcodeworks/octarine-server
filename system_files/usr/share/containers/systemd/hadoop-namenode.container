@@ -19,16 +19,17 @@ NetworkAlias=namenode
 PublishPort=${BIND_ADDRESS}:9870:9870
 PublishPort=${BIND_ADDRESS}:8020:8020
 
-Volume=hdfs-namenode.volume:/data/namenode:U
+Volume=hdfs-namenode.volume:/data/nn:U
 # The image turns FILE.XML_key=value variables into the Hadoop XML configuration.
 Environment=CORE-SITE.XML_fs.defaultFS=hdfs://${HDFS_NAMENODE}
 Environment=HDFS-SITE.XML_dfs.replication=1
-Environment=HDFS-SITE.XML_dfs.namenode.name.dir=file:///data/namenode
-Environment=HDFS-SITE.XML_dfs.datanode.data.dir=file:///data/datanode
+Environment=HDFS-SITE.XML_dfs.namenode.name.dir=/data/nn/name
+Environment=HDFS-SITE.XML_dfs.datanode.data.dir=/data/dn/data
 Environment=HDFS-SITE.XML_dfs.namenode.rpc-address=namenode:8020
 Environment=HDFS-SITE.XML_dfs.namenode.rpc-bind-host=0.0.0.0
-# The image formats the namenode directory on first start when it does not exist yet (ENSURE_NAMENODE_DIR).
-Environment=ENSURE_NAMENODE_DIR=/data/namenode
+# The image formats the namenode when this directory is ABSENT (not when it is empty), so it is a path that does not exist yet inside
+# the mounted volume.
+Environment=ENSURE_NAMENODE_DIR=/data/nn/name
 Exec=hdfs namenode
 
 HealthCmd=/bin/sh -c "exec 3<>/dev/tcp/127.0.0.1/8020"
@@ -37,7 +38,7 @@ HealthRetries=8
 HealthStartPeriod=60s
 Notify=healthy
 
-NoNewPrivileges=true
+# No NoNewPrivileges: the image's starter script runs `sudo chmod o+rwx /data` before it starts the daemon.
 
 [Service]
 EnvironmentFile=/usr/share/octarine-server/stack.defaults

@@ -13,8 +13,8 @@ Network=lakehouse.network
 NetworkAlias=trino
 PublishPort=${BIND_ADDRESS}:8080:8080
 ContainerName=trino
-# Exact tag. DIGEST PENDING: add @sha256:<digest> (skopeo inspect --raw docker://docker.io/trinodb/trino:483 | sha256sum). No AutoUpdate=.
-Image=docker.io/trinodb/trino:483
+# Exact tag and digest, no AutoUpdate=.
+Image=docker.io/trinodb/trino:483@sha256:db58cc93e593a2706553745f276bb119c9810e69918be56ecde088ba7ccb0534
 
 Volume=trino-conf.volume:/etc/trino:ro
 Volume=trino-data.volume:/data/trino
@@ -33,6 +33,7 @@ NoNewPrivileges=true
 EnvironmentFile=/usr/share/octarine-server/stack.defaults
 EnvironmentFile=-/etc/octarine-server/stack.env
 Restart=always
+MemoryMax=${MEMORY_MAX_TRINO}
 TimeoutStartSec=300
 # A JVM that handles SIGTERM exits 143: a clean stop, not a failed unit.
 SuccessExitStatus=143

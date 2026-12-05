@@ -108,6 +108,9 @@ file, everything is local. Plain steps:
    needs it.
 5. Start only what the host runs: `sudo systemctl start <unit>`; only the container images of those services are pulled.
 
+Memory limits are optional: set `MEMORY_MAX_<SERVICE>` (for example `MEMORY_MAX_TRINO=6G`) in `stack.env`; the default is no limit. The
+heavy services have one: Kafka, Trino, the Spark master and worker, Superset and the three Airflow processes.
+
 ### Traefik and Gluetun
 
 Two more units ship off and loopback only: Traefik (reverse proxy on `127.0.0.1:80` and `:443`) and Gluetun (VPN client). Start them with
