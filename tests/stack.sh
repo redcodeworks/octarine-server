@@ -26,7 +26,7 @@ E2
 chmod +x "${tmp}/bin/systemctl" "${tmp}/bin/podman"
 run() { STACK_TEST=1 STACK_SYSTEMCTL="${tmp}/bin/systemctl" STACK_PODMAN="${tmp}/bin/podman" STACK_DEFAULTS="${root}/system_files/usr/share/octarine-server/stack.defaults" \
 	STACK_ENV="${tmp}/stack.env" STACK_BOOT_DROPIN="${tmp}/boot/octarine-server.conf" bash "${stack}" "$@"; }
-reset() { rm -f "${tmp}/systemctl.log" "${tmp}/podman.log" "${tmp}/stack.env"; rm -rf "${tmp}/boot" "${tmp}/secrets"; mkdir -p "${tmp}/secrets"; }
+reset() { rm -f "${tmp}/systemctl.log" "${tmp}/podman.log" "${tmp}/stack.env"; rm -rf "${tmp:?}/boot" "${tmp:?}/secrets"; mkdir -p "${tmp}/secrets"; }
 
 # start in dependency order, groups expanded
 reset
