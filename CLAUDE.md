@@ -46,17 +46,30 @@ disclaimer, last; its `### Fork it` heading is linked from `AGENTS.md`). America
 - `packages/packages.txt`, `system_files/`: the place for a server role. A role is one PR: its packages in the list, its configuration under
   `system_files/` (a file that needs a mode, for example a sudoers.d file, gets a `chmod` in a build script: git keeps only the executable bit).
 - Datastore Quadlets (Kevin, 2026-12-04): `system_files/usr/share/containers/systemd/` holds system (root) Quadlets for PostgreSQL,
-  Valkey and SeaweedFS (pod `datastore`) and Kafka (pod `kafka`), their four volumes and the `lakehouse` network (not Kafka Connect,
+  Valkey, SeaweedFS and Kafka (one container each, NO pods), their four volumes and the `lakehouse` network (not Kafka Connect,
   Lakekeeper, Trino, Airflow or Superset). Adapted from the rootless bundle `datastore-images` (octarine-images, same author), using
   its rendered, digest-pinned `Image=` lines (exact tag and digest, no `AutoUpdate=`: changing an image means editing the unit in a PR;
   PostgreSQL's major version is never bumped by an image update). OFF: no `[Install]` sections, nothing enabled; generated units are
-  `datastore-pod.service` and `kafka-pod.service` (start with `systemctl start`), plus `postgresql`, `valkey`, `seaweedfs`, `kafka`
-  `.service`, `lakehouse-network.service` and `<volume>-volume.service`. Every `PublishPort` is `127.0.0.1` only. Secrets are never
+  `postgresql`, `valkey`, `seaweedfs`, `kafka` `.service`, `lakehouse-network.service` and `<volume>-volume.service`. Every `PublishPort` is `${BIND_ADDRESS}` (default `127.0.0.1`). Secrets are never
   shipped: `postgresql-password` (PostgreSQL), `valkey-password` (Valkey), `seaweedfs-s3-config` (SeaweedFS, an S3 identities JSON
   mounted as a file); Kafka needs none (plaintext, loopback). The README gives the root commands to create them. Widening to the LAN
-  is a deliberate copy of a unit to `/etc/containers/systemd/` with changed `PublishPort=` lines. `smoke.sh` checks the files exist,
+  is `BIND_ADDRESS` in `stack.env`. `smoke.sh` checks the files exist,
   no `[Install]` section, and that `podman-system-generator --dryrun` (with `QUADLET_UNIT_DIRS` on a copy of our files, without the base's cockpit-ws) accepts everything, makes each unit in the `units=` list (extend it with every service that ships), and that no generated unit is enabled by a preset or a `.wants` symlink.
-- pgAdmin (Kevin, 2026-12-04): `pgadmin.container` (own container on the `lakehouse` network, not in the datastore pod), image pinned by tag and
+- Per-host config (Kevin, 2026-12-04, several hosts run this image and start different services): ONE optional file
+  `/etc/octarine-server/stack.env` (systemd EnvironmentFile format, bash-sourceable, no secrets). Shipped read-only:
+  `/usr/share/octarine-server/stack.defaults` (every variable with its all-local default: `SERVICES`, `BIND_ADDRESS`, the endpoints
+  `POSTGRES_HOST/PORT`, `VALKEY_HOST/PORT`, `S3_ENDPOINT`, `SEAWEEDFS_MASTER/FILER`, `KAFKA_BOOTSTRAP`, `KAFKA_ADVERTISED_HOST`,
+  `LAKEKEEPER_URL`, `TRINO_HOST/PORT`, `SPARK_MASTER_URL`, `HDFS_NAMENODE`, `AIRFLOW_API_URL`) and `stack.env.example` (three commented
+  layouts). Mechanism: every unit that uses a variable has, in `[Service]`, `EnvironmentFile=/usr/share/octarine-server/stack.defaults`
+  then `EnvironmentFile=-/etc/octarine-server/stack.env` (systemd has no `${VAR:-default}`, so the defaults are a file; the later file
+  wins). Quadlet passes `${VAR}` through untouched in `PublishPort=`, `Environment=` and `Exec=`, and systemd expands it in `ExecStart`
+  (verified with `quadlet -dryrun`). Containers get endpoints with `Environment=NAME=${NAME}`. Consequences kept on purpose: NO pods
+  (a pod `Wants=` every member, so starting one service pulled in all of them and published all their ports; a container per service
+  with `NetworkAlias=` on the `lakehouse` network lets a host run any subset); NO `Requires=`/`Wants=` between different services
+  (a dependency may be remote), only `After=` (soft order) and a bounded wait in the init scripts; `Requires=` only between a service
+  and its own init units. The start order of a whole stack lives in the ujust recipes. `tests/stack-env.sh` checks that every
+  variable used in a unit has a default and that each such unit reads both files.
+- pgAdmin (Kevin, 2026-12-04): `pgadmin.container` (own container on the `lakehouse` network), image pinned by tag and
   digest, host port 9876, login `admin@example.com` (env, change by a copy in `/etc/containers/systemd/`), password from the secret
   `pgadmin-password`; no `servers.json` is shipped (credentials never in a file; the README says how to add the server by hand).
 - Traefik and Gluetun Quadlets (Kevin, 2026-12-04): `traefik.container` and `gluetun.container` next to the datastore ones, same rules (OFF,
