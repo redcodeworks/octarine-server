@@ -1,0 +1,60 @@
+# Example Butane file: install Fedora CoreOS and let the first boot rebase it onto octarineSvr by itself (two steps, a reboot after each).
+# Adapted from the uCore project's autorebase example (https://github.com/ublue-os/ucore, examples/ucore-autorebase.butane).
+#   butane --pretty --strict autorebase.bu > autorebase.ign
+#   sudo coreos-installer install /dev/<disk> --ignition-file autorebase.ign
+# An example, not a tested recipe: replace the placeholder key with YOUR public key, never commit a real one.
+# Step 1 rebases without checking the signature (the image that carries the signature policy is not there yet), step 2 rebases again
+# with the signature checked. The marker files in /etc/octarine-server-autorebase keep each step from running twice.
+variant: fcos
+version: 1.6.0
+passwd:
+  users:
+    - name: core
+      ssh_authorized_keys:
+        - ssh-ed25519 AAAA... you@example
+storage:
+  directories:
+    - path: /etc/octarine-server-autorebase
+      mode: 0754
+systemd:
+  units:
+    - name: octarine-server-unsigned-autorebase.service
+      enabled: true
+      contents: |
+        [Unit]
+        Description=Rebase to octarineSvr without a signature check, then reboot
+        ConditionPathExists=!/etc/octarine-server-autorebase/unverified
+        ConditionPathExists=!/etc/octarine-server-autorebase/signed
+        After=network-online.target
+        Wants=network-online.target
+
+        [Service]
+        Type=oneshot
+        StandardOutput=journal+console
+        ExecStart=/usr/bin/rpm-ostree rebase --bypass-driver ostree-unverified-registry:ghcr.io/redcodeworks/octarine-server:latest
+        ExecStart=/usr/bin/touch /etc/octarine-server-autorebase/unverified
+        ExecStart=/usr/bin/systemctl disable octarine-server-unsigned-autorebase.service
+        ExecStart=/usr/bin/systemctl reboot
+
+        [Install]
+        WantedBy=multi-user.target
+    - name: octarine-server-signed-autorebase.service
+      enabled: true
+      contents: |
+        [Unit]
+        Description=Rebase to octarineSvr with the signature checked, then reboot
+        ConditionPathExists=/etc/octarine-server-autorebase/unverified
+        ConditionPathExists=!/etc/octarine-server-autorebase/signed
+        After=network-online.target
+        Wants=network-online.target
+
+        [Service]
+        Type=oneshot
+        StandardOutput=journal+console
+        ExecStart=/usr/bin/rpm-ostree rebase --bypass-driver ostree-image-signed:docker://ghcr.io/redcodeworks/octarine-server:latest
+        ExecStart=/usr/bin/touch /etc/octarine-server-autorebase/signed
+        ExecStart=/usr/bin/systemctl disable octarine-server-signed-autorebase.service
+        ExecStart=/usr/bin/systemctl reboot
+
+        [Install]
+        WantedBy=multi-user.target
