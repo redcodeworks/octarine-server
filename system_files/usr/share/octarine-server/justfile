@@ -67,3 +67,10 @@ list:
 dbt *args:
     #!/usr/bin/env bash
     exec {{ stack }} dbt "$@"
+
+# The Xfce session at the console: on, off or status (off by default)
+[group('Stack')]
+[positional-arguments]
+desktop *args:
+    #!/usr/bin/env bash
+    exec {{ stack }} desktop "$@"

@@ -10,7 +10,8 @@ chmod +x "${tmp}/bin/dnf" "${tmp}/bin/rpm"
 run() { PATH="${tmp}/bin:${PATH}" PACKAGE_LIST="$1" bash "${root}/build_files/04-packages.sh"; }
 
 assert_ok "the repository's own list is accepted" run "${root}/packages/packages.txt"
-assert_eq "the repository installs just, for ujust" "-y install --setopt=install_weak_deps=False just" "$(cat "${tmp}/dnf.log")"
+assert_ok "the repository installs just (ujust) and the Xfce session, in one dnf call" grep -qE "^-y install --setopt=install_weak_deps=False .*\bjust\b.*\bxfce4-session\b" "${tmp}/dnf.log"
+assert_eq "one dnf call" "1" "$(wc -l <"${tmp}/dnf.log" | tr -d ' ')"
 rm -f "${tmp}/dnf.log"
 printf '# nothing\n\n' >"${tmp}/empty.txt"
 assert_ok "an empty list is accepted" run "${tmp}/empty.txt"
