@@ -124,6 +124,26 @@ disclaimer, last; its `### Fork it` heading is linked from `AGENTS.md`). America
   firewalld pointer. firewalld IS installed by the base (`install-ucore-minimal.sh` lists it); its default zone and services were NOT
   verified, so the README says to run `sudo firewall-cmd --list-all`. Revisit per-service TLS (PostgreSQL `sslmode`, Kafka SSL, S3 over
   https) when any host communicates outside the tailnet. Not added on purpose: storage-durability notes and Ignition/PXE docs (not asked).
+- Install route 1, from Fedora CoreOS (Kevin, 2026-12-04; README "Install", `examples/install.bu`, `examples/autorebase.bu`). Facts and
+  open points. (1) Method: install FCOS with an Ignition file made from a Butane file, then `rpm-ostree rebase` in two steps with a reboot
+  after each: `ostree-unverified-registry:` first (the signature policy for this registry path comes WITH the image, so step 1 cannot
+  enforce it), then `ostree-image-signed:docker://` (enforced with the signature policy this image installs, see `01-signature-policy.sh`).
+  This mirrors uCore's documented rebase path (the docs live on projectucore.org, which I cannot read; what I verified is
+  `ublue-os/ucore` `examples/ucore-autorebase.butane`, whose two oneshot units, marker files and `rpm-ostree rebase --bypass-driver`
+  our `autorebase.bu` adapts). (2) Which tool manages an FCOS-based node is NOT confirmed: the image installs `bootc` (ucore's
+  `install-ucore-minimal.sh` lists it, and the Containerfile runs `bootc container lint`) and the base is rpm-ostree based (our smoke
+  test reads `/etc/rpm-ostreed.conf`), so both exist; the README uses `rpm-ostree` throughout, and `bootc switch
+  --enforce-container-sigpolicy` is ucore's wording for bootc-managed hosts (the earlier README text), not verified on an FCOS node.
+  (3) Updates: the base sets `AutomaticUpdatePolicy=stage` (smoke checks it); that the `rpm-ostreed-automatic.timer` is enabled was NOT
+  verified, so the README says "staged automatically" (the base's documented behavior) and also gives `rpm-ostree upgrade`. (4)
+  Secure Boot: ucore replaces the kernel with Universal Blue's akmods kernel and ships the akmods public key through the
+  `ublue-os-ucore-addons` package ("provide ublue-akmods public_key for MOK enroll" in `install-ucore-minimal.sh`), so on Secure Boot hardware the key
+  must be enrolled (`sudo mokutil --import /etc/pki/akmods/certs/akmods-ublue.der`, then confirm in the MOK manager at the next boot).
+  The path and the need are UNVERIFIED for `ucore-hci` and not in the README. (5) Ignition runs only at the FIRST boot of FCOS, so the
+  rebase never re-runs it; `/etc` survives the rebase and updates, hence `/etc/octarine-server/stack.env` is written by hand or by Ignition
+  at install time (a commented example is in `install.bu`) and read after the rebase. (6) The Butane files are EXAMPLES, unverified on
+  a real first boot until tested (version `1.6.0`, placeholders for the key, no password hash, no hostnames of ours); `tests/butane-examples.sh`
+  parses them as YAML and checks the keys, the hub runs `butane --strict` over them. Other routes (qcow2 disk images, PXE) are not documented.
 - Xfce (Kevin, 2026-12-04; this replaces the earlier "no desktop" rule): INSTALLED, OFF, like every service; Kevin does not care about image
   size. Fedora 45 ships Xfce 4.20 (X11; `xfce4-session-wayland-session` exists but is not used). Packages (`packages/packages.txt`, names
   checked against the Fedora 45 repository metadata with `dnf5 repoquery`, no group, weak dependencies off): `xfce4-session` (session
