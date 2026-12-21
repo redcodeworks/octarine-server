@@ -12,7 +12,7 @@ on:
     branches-ignore:
       - main
   schedule:
-    - cron: "0 6 * * 3"  # Wednesdays 06:00 UTC: only the zizmor job runs (new audits and advisories arrive without a change here)
+    - cron: "23 6 * * 3"  # Wednesdays 06:23 UTC: only the zizmor job runs (new audits and advisories arrive without a change here)
   workflow_dispatch:
     inputs:
       ref:

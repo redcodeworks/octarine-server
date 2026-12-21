@@ -126,4 +126,16 @@ assert_ok "the default schedule is hourly" run dbt schedule on
 assert_ok "default is hourly" grep -qx 'OnCalendar=hourly' "${tmp}/timer/schedule.conf"
 assert_fails "an unknown dbt command is refused" run dbt nonsense
 assert_fails "an unknown schedule action is refused" run dbt schedule maybe
+# desktop: Xfce is installed but off; on and off change the default target and the display manager together
+reset
+assert_ok "desktop on" run desktop on
+assert_eq "on: graphical target, display manager enabled, nothing started" "set-default graphical.target|enable lightdm.service" "$(paste -sd'|' "${tmp}/systemctl.log")"
+reset
+assert_ok "desktop off" run desktop off
+assert_eq "off: headless target, display manager disabled" "set-default multi-user.target|disable lightdm.service" "$(paste -sd'|' "${tmp}/systemctl.log")"
+reset
+assert_ok "desktop status" run desktop status
+assert_ok "status asks for target, enabled and active" grep -c . "${tmp}/systemctl.log"
+assert_fails "an unknown desktop action is refused" run desktop maybe
+assert_fails "an unknown action changes nothing" grep -q 'set-default' "${tmp}/systemctl.log"
 finish

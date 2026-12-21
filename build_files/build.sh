@@ -29,6 +29,9 @@ trap 'rc=$?; if (( rc != 0 )); then echo "::endgroup::"; echo "::error::build.sh
 # Install additional packages
 /ctx/04-packages.sh
 
+# Xfce is installed but off: headless default target, display manager not enabled
+/ctx/05-desktop-off.sh
+
 # Image identity
 /ctx/21-image-identity.sh
 

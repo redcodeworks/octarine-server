@@ -1,0 +1,28 @@
+# Example Butane file for installing Fedora CoreOS, the first step of installing octarineSvr (see the README, "Install").
+# Compile it to Ignition and give the result to the installer:
+#   butane --pretty --strict install.bu > install.ign
+#   sudo coreos-installer install /dev/<disk> --ignition-file install.ign
+# An example, not a tested recipe: replace the placeholder key with YOUR public key, never commit a real one.
+# To do the two rebases onto the image by itself at the first boot, start from autorebase.bu instead.
+variant: fcos
+version: 1.6.0
+passwd:
+  users:
+    - name: core
+      ssh_authorized_keys:
+        - ssh-ed25519 AAAA... you@example
+# Optional files. Ignition runs only at the first boot of Fedora CoreOS, so these are written once, before the rebase; /etc is kept
+# across the rebase and across updates.
+# storage:
+#   files:
+#     - path: /etc/hostname
+#       mode: 0644
+#       contents:
+#         inline: octarine-node-1
+#     # Which services this node runs and where the others live (see /usr/share/octarine-server/stack.env.example after the rebase):
+#     - path: /etc/octarine-server/stack.env
+#       mode: 0644
+#       contents:
+#         inline: |
+#           SERVICES="postgresql"
+#           BIND_ADDRESS=100.64.0.10

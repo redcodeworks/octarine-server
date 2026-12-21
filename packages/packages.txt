@@ -5,3 +5,16 @@
 # configuration under system_files/) in one small pull request.
 
 just
+
+# Xfce 4.20 on X11, installed but OFF (build_files/05-desktop-off.sh; `ujust desktop on` turns it on). Names checked against the Fedora 45
+# repositories; no group, no browser, no office, no extras.
+xfce4-session
+xfwm4
+xfce4-panel
+xfdesktop
+xfce4-settings
+xfce4-terminal
+Thunar
+xorg-x11-server-Xorg
+lightdm
+lightdm-gtk

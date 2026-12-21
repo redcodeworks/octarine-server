@@ -78,6 +78,7 @@ Usage: ujust <verb> [service|group ...]
             --list shows which secrets each service needs and which exist;
             --import NAME [--file FILE] [--replace] reads one value from stdin or FILE (never from the command line)
   list      show the services, the groups and the SERVICES of this host
+  desktop   on | off | status: the Xfce session at the console (installed, off by default; needs a reboot or isolate to start)
   dbt       run | schedule on|off|status: run dbt now, or on the DBT_SCHEDULE of stack.env (a timer, off by default)
 Without a name, a verb acts on SERVICES from /etc/octarine-server/stack.env.
 Services: postgresql valkey seaweedfs pgadmin kafka lakekeeper trino airflow connect superset dbt spark hadoop traefik gluetun
@@ -355,6 +356,30 @@ cmd_dbt() {
 	esac
 }
 
+# --- desktop: Xfce is installed but off; on = graphical default target + lightdm enabled at boot, off = headless again -----------------
+cmd_desktop() {
+	case ${1:-status} in
+	on)
+		"${systemctl}" set-default graphical.target &&
+			"${systemctl}" enable lightdm.service || return 1
+		echo "Xfce is on for the next boot. Start it now: sudo systemctl isolate graphical.target   Undo: ujust desktop off"
+		;;
+	off)
+		"${systemctl}" set-default multi-user.target &&
+			"${systemctl}" disable lightdm.service || return 1
+		echo "Xfce is off for the next boot (a running session is not stopped: sudo systemctl isolate multi-user.target)."
+		;;
+	status)
+		echo "default target: $("${systemctl}" get-default 2>/dev/null || true)"
+		echo "display manager (lightdm): enabled=$("${systemctl}" is-enabled lightdm.service 2>/dev/null || true) active=$("${systemctl}" is-active lightdm.service 2>/dev/null || true)"
+		;;
+	*)
+		echo "Usage: ujust desktop on|off|status" >&2
+		return 2
+		;;
+	esac
+}
+
 cmd_list() {
 	echo "Services: ${all_services}"
 	echo "Groups:"
@@ -379,9 +404,10 @@ load_config
 case ${verb} in
 start | stop | restart | enable | disable | secrets) need_root "$@" ;;
 dbt) [[ ${1:-} == run || ${2:-} == on || ${2:-} == off ]] && need_root "$@" ;;
+desktop) [[ ${1:-} == on || ${1:-} == off ]] && need_root "$@" ;;
 esac
 case ${verb} in
-start | stop | restart | status | enable | disable | secrets | list | dbt) "cmd_${verb}" "$@" ;;
+start | stop | restart | status | enable | disable | secrets | list | dbt | desktop) "cmd_${verb}" "$@" ;;
 *)
 	echo "Unknown command: ${verb}" >&2
 	usage >&2

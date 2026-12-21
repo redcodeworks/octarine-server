@@ -53,6 +53,13 @@ in this order; the init units run once per start, are idempotent, and create rol
 Groups: `datastore` (postgresql, valkey, seaweedfs, pgadmin), `kafka`, `lakehouse` (lakekeeper, trino, airflow, connect, superset),
 `batch` (dbt), `spark-hadoop` and `proxy` (traefik, gluetun).
 
+### A desktop, when you need one
+
+Xfce (with the LightDM login screen) is installed but **off**: the machine boots headless exactly as without it. It is for a local graphical
+session when you need one at the console; the normal way to administer the server stays Cockpit and the web UIs of the services.
+`ujust desktop on` makes the next boot graphical (`ujust desktop off` undoes it, `ujust desktop status` shows where it stands);
+`sudo systemctl isolate graphical.target` starts it right away.
+
 ## Use the services
 
 Create the passwords once (random values, never shown; secrets that exist are left alone; this asks for sudo once):
@@ -175,22 +182,51 @@ Both ship off and bound to `BIND_ADDRESS`.
 
 ## Install
 
-On a machine that already runs a bootc based system, switch to the image and reboot (the image carries its own signature policy, so the
-first switch from a system that does not have it uses `ostree-unverified-registry:` once):
+The starting point is Fedora CoreOS: install it with a small Ignition file, then rebase it onto this image. Needs a Fedora CoreOS machine
+or VM (UEFI or BIOS) with a network connection. Other install routes (disk images such as qcow2, PXE) are not documented yet.
+
+**1. Install Fedora CoreOS.** Copy [`examples/install.bu`](examples/install.bu), put your own SSH public key in it, turn it into an
+Ignition file and install from the Fedora CoreOS live ISO:
 
 ```
-sudo bootc switch --enforce-container-sigpolicy ghcr.io/redcodeworks/octarine-server:latest
+butane --pretty --strict install.bu > install.ign     # or run the quay.io/coreos/butane:release container
+sudo coreos-installer install /dev/<disk> --ignition-file install.ign
+```
+
+If you would rather have the two rebases of step 2 happen by themselves on the first boot, start from
+[`examples/autorebase.bu`](examples/autorebase.bu) instead and skip step 2. (A PXE install with the same Ignition file also works in
+principle; that is not covered here.)
+
+**2. Rebase onto octarineSvr.** Boot into Fedora CoreOS, log in as `core`, and rebase in two steps, rebooting after each. The first step
+does not check the image signature (the image that carries the signature policy is not there yet); the second one does:
+
+```
+sudo rpm-ostree rebase ostree-unverified-registry:ghcr.io/redcodeworks/octarine-server:latest
+sudo systemctl reboot
+sudo rpm-ostree rebase ostree-image-signed:docker://ghcr.io/redcodeworks/octarine-server:latest
 sudo systemctl reboot
 ```
 
-The `latest` tag is the tested image from the `main` branch, `testing` follows the `testing` branch. Updates are staged automatically
-and applied at the next reboot; `sudo bootc rollback` returns to the previous image.
+The `latest` tag is the tested image from the `main` branch; `testing` follows the `testing` branch.
 
-The images are signed with [cosign](https://github.com/sigstore/cosign); the public key is [`cosign.pub`](cosign.pub):
+**3. Check it.** `rpm-ostree status` shows the image, and `cat /etc/os-release` names octarineSvr. To verify the signature yourself, with
+the public key [`cosign.pub`](cosign.pub) from this repository:
 
 ```
 cosign verify --key cosign.pub ghcr.io/redcodeworks/octarine-server:latest
 ```
+
+**4. First steps on the node.**
+
+- `ujust list` shows the services. Copy `/usr/share/octarine-server/stack.env.example` to `/etc/octarine-server/stack.env` and choose
+  what this node runs (see "One image, several hosts" above); without the file, everything is local.
+- `ujust secrets`, then `ujust start <service>` (for example `ujust start datastore`).
+- Cockpit and the web UIs of the services are the normal way to look after the node.
+- Tailscale for reaching the node and linking nodes: `sudo systemctl enable --now tailscaled`, then `sudo tailscale up`.
+- A local desktop, if you want one: `ujust desktop on`.
+
+**Updates and rollback.** The image is rebuilt daily and updates are staged automatically; they apply at the next reboot. To check now,
+run `sudo rpm-ostree upgrade`, then reboot. `sudo rpm-ostree rollback` (and a reboot) returns to the previous image.
 
 ## Contributing
 

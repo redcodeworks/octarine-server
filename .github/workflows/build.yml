@@ -4,7 +4,7 @@ name: Build container image
 # refreshes latest, and skips when nothing changed (see the skip check). The image is signed in the `sign` job (environment `signing`).
 on:
   schedule:
-    - cron: '0 11 * * *'  # 11:00 UTC every day
+    - cron: '17 11 * * *'  # 11:17 UTC every day (not minute 0: GitHub delays or drops scheduled runs at the top of the hour)
   push:
     branches:
       - main
